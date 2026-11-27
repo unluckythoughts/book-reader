@@ -1,7 +1,7 @@
 <template lang="pug">
 .screen
   header.sub-header
-    router-link.icon-btn(:to="backTo" aria-label="Back")
+    BackLink.icon-btn(:to="backTo" aria-label="Back")
       AppIcon(name="back" :stroke="2")
     h1 Hide & replace text
     button.icon-btn(type="button" aria-label="Add rule" @click="newRule")
@@ -82,6 +82,7 @@ import { useRules } from '@/stores/rules'
 import { useLibrary } from '@/stores/library'
 import { validate, previewSegments, PREVIEW_SAMPLE } from '@/services/textRules'
 import AppIcon from '@/components/AppIcon.vue'
+import BackLink from '@/components/BackLink.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 
 const props = defineProps({ novelId: String })

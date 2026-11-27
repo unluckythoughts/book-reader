@@ -1,7 +1,7 @@
 <template lang="pug">
 .screen(v-if="source")
   header.sub-header
-    router-link.icon-btn(to="/sources" aria-label="Back to sources")
+    BackLink.icon-btn(to="/sources" aria-label="Back to sources")
       AppIcon(name="back" :stroke="2")
     .tile(:style="{ background: source.tile }") {{ source.letter }}
     h1 {{ source.name }}
@@ -49,6 +49,7 @@ import { ref, computed, watch } from 'vue'
 import { useLibrary } from '@/stores/library'
 import { useConnectivity } from '@/stores/connectivity'
 import AppIcon from '@/components/AppIcon.vue'
+import BackLink from '@/components/BackLink.vue'
 import BookCover from '@/components/BookCover.vue'
 import OfflineBanner from '@/components/OfflineBanner.vue'
 

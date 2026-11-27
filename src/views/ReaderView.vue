@@ -1,7 +1,7 @@
 <template lang="pug">
 .reader(:class="'rt-' + rs.theme" :style="themeVars")
   header.bar
-    router-link.icon-btn(:to="`/novel/${novelId}`" aria-label="Back to chapters")
+    BackLink.icon-btn(:to="`/novel/${novelId}`" aria-label="Back to chapters")
       AppIcon(name="back" :stroke="2")
     .title
       .t {{ curTitle }}
@@ -106,6 +106,8 @@ import { useLock } from '@/stores/lock'
 import { OfflineError } from '@/services/scraper'
 import { splitSentences, buildChunks, speak, cancelSpeech, ttsSupported, openTtsInstall } from '@/services/tts'
 import AppIcon from '@/components/AppIcon.vue'
+import BackLink from '@/components/BackLink.vue'
+import { addBackHandler } from '@/services/backNav'
 import { setBarsDark, setChromeBg } from '@/services/systemBars'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import VoicePicker from '@/components/VoicePicker.vue'
@@ -273,6 +275,13 @@ let session = 0
 let listenStart = 0
 const ttsError = ref('')
 const showVoice = ref(false)
+// Android back: close an open sheet before leaving the reader.
+const offBack = addBackHandler(() => {
+  if (sheet.value === 'none') return false
+  if (sheet.value === 'tts') closeTts(); else sheet.value = 'none'
+  return true
+})
+onBeforeUnmount(offBack)
 const isAndroidApp = !!window.Capacitor?.isNativePlatform?.()
 
 const chunks = computed(() => buildChunks(sentences.value, { minChars: tts.minChars, breakAtParagraph: tts.breakAtParagraph }))

@@ -1,7 +1,7 @@
 <template lang="pug">
 .screen(v-if="novel")
   header.top
-    router-link.icon-btn(:to="backTo" aria-label="Back")
+    BackLink.icon-btn(:to="backTo" aria-label="Back")
       AppIcon(name="back" :stroke="2")
     .right
       button.icon-btn(type="button" :aria-label="dlLabel" :disabled="!net.online || downloading" @click="downloadAll")
@@ -81,6 +81,8 @@ import { useRoute } from 'vue-router'
 import { useLibrary } from '@/stores/library'
 import { useConnectivity } from '@/stores/connectivity'
 import AppIcon from '@/components/AppIcon.vue'
+import BackLink from '@/components/BackLink.vue'
+import { addBackHandler } from '@/services/backNav'
 import BookCover from '@/components/BookCover.vue'
 import OfflineBanner from '@/components/OfflineBanner.vue'
 
@@ -146,6 +148,9 @@ async function load(refresh = false) {
 watch(() => props.novelId, () => load(false), { immediate: true })
 
 const menu = ref(false)
+// Android back: close the options menu first.
+const offBack = addBackHandler(() => (menu.value ? ((menu.value = false), true) : false))
+onBeforeUnmount(offBack)
 const refreshing = ref(false)
 const refreshNote = ref('')
 let noteTimer

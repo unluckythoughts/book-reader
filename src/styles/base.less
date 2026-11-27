@@ -27,6 +27,12 @@
 }
 
 * { box-sizing: border-box; }
+// Touch: no blue tap flash, no long-press selection or callout on UI elements.
+* { -webkit-tap-highlight-color: transparent; }
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable]:not([contenteditable="false"]) {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg);

@@ -1,7 +1,7 @@
 <template lang="pug">
 .screen
   header.sub-header
-    router-link.icon-btn(to="/settings" aria-label="Back to settings")
+    BackLink.icon-btn(to="/settings" aria-label="Back to settings")
       AppIcon(name="back" :stroke="2")
     h1 App lock
   .screen-body
@@ -46,6 +46,7 @@
 import { ref } from 'vue'
 import { useLock } from '@/stores/lock'
 import AppIcon from '@/components/AppIcon.vue'
+import BackLink from '@/components/BackLink.vue'
 import ToggleRow from '@/components/ToggleRow.vue'
 import LockScreen from '@/components/LockScreen.vue'
 

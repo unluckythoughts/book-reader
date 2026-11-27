@@ -1,7 +1,7 @@
 <template lang="pug">
 .screen
   header.sub-header
-    router-link.icon-btn(:to="backTo" aria-label="Back")
+    BackLink.icon-btn(:to="backTo" aria-label="Back")
       AppIcon(name="back" :stroke="2")
     h1 {{ isEdit ? 'Edit source' : 'Add a source' }}
   OfflineBanner Connect to the internet to check or add a source.
@@ -151,6 +151,7 @@ import { useCatalog } from '@/stores/catalog'
 import { testSelectors } from '@/services/scraper'
 import { sourceToJson, parseSourceJson } from '@/services/sourceJson'
 import AppIcon from '@/components/AppIcon.vue'
+import BackLink from '@/components/BackLink.vue'
 import OfflineBanner from '@/components/OfflineBanner.vue'
 import JsonEditor from '@/components/JsonEditor.vue'
 

@@ -54,12 +54,14 @@ jobs:
       # text-to-speech: Android's WebView has no working speechSynthesis, so read aloud uses
       # Android's own TTS engine through this plugin (it also declares the TTS service query).
       # Saved to package.json in this throwaway checkout only: `cap add` finds plugins there.
+      # @capacitor/app: lets the web app handle the back button (see src/services/backNav.js).
       - name: Install Capacitor and plugins (CI only, not committed)
         run: |
           npm install \
             @capacitor/core@${CAPACITOR_VERSION} \
             @capacitor/cli@${CAPACITOR_VERSION} \
             @capacitor/android@${CAPACITOR_VERSION} \
+            @capacitor/app@${CAPACITOR_VERSION} \
             @capacitor-community/text-to-speech@${CAPACITOR_VERSION}
 
       - name: Write Capacitor config
@@ -76,6 +78,11 @@ jobs:
 
       - name: Generate Android project
         run: npx cap add android
+
+      # Launcher icons: without this the APK keeps Capacitor's default icon. Sources are the
+      # PNGs in assets/ (icon-only, plus icon-foreground/-background for the adaptive icon).
+      - name: Generate app icons
+        run: npx --yes @capacitor/assets@3 generate --android
 
       - name: Build debug APK
         working-directory: android
