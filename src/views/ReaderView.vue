@@ -85,6 +85,8 @@
     .row
       span.lbl Speed
       SegmentedControl(v-model="tts.rate" :options="[0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, label: v + '×' }))" label="Speed")
+    button.link-btn.voice-toggle(type="button" :aria-expanded="String(showVoice)" @click="showVoice = !showVoice") {{ showVoice ? 'Hide voice options' : 'Voice & pitch' }}
+    VoicePicker(v-if="showVoice" :tts="tts" id="reader-voice")
     .tts-error(v-if="ttsError" role="alert")
       p {{ ttsError }}
       button.link-btn(v-if="isAndroidApp" type="button" @click="openTtsInstall") Install voice data
@@ -106,6 +108,7 @@ import { splitSentences, buildChunks, speak, cancelSpeech, ttsSupported, openTts
 import AppIcon from '@/components/AppIcon.vue'
 import { setBarsDark, setChromeBg } from '@/services/systemBars'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import VoicePicker from '@/components/VoicePicker.vue'
 
 const props = defineProps({ novelId: String, chapterId: String })
 const router = useRouter()
@@ -269,6 +272,7 @@ const curChunk = ref(-1)
 let session = 0
 let listenStart = 0
 const ttsError = ref('')
+const showVoice = ref(false)
 const isAndroidApp = !!window.Capacitor?.isNativePlatform?.()
 
 const chunks = computed(() => buildChunks(sentences.value, { minChars: tts.minChars, breakAtParagraph: tts.breakAtParagraph }))
@@ -325,7 +329,7 @@ async function playFrom(start) {
     // Preload the next chapter when close to the end.
     if (chunks.value.length - i < 4) loadNext()
     try {
-      await speak(chunk.text, { rate: tts.rate, voiceURI: tts.voiceURI })
+      await speak(chunk.text, { rate: tts.rate, pitch: tts.pitch, voiceURI: tts.voiceURI })
     } catch (e) {
       if (my === session && e?.message !== 'cancel') ttsError.value = `Couldn’t read aloud: ${e?.message || e?.error || 'the speech engine failed'}`
       break
@@ -372,8 +376,8 @@ function onTextClick(e) {
   stop()
   playFrom(i)
 }
-// Restart the current chunk when the speed changes mid-speech.
-watch(() => tts.rate, () => { if (playing.value) { const at = curChunk.value; stop(); playFrom(at) } })
+// Restart the current chunk when the speed, pitch or voice changes mid-speech.
+watch(() => [tts.rate, tts.pitch, tts.voiceURI], () => { if (playing.value) { const at = curChunk.value; stop(); playFrom(at) } })
 
 const ttsTitle = computed(() => {
   const c = chunks.value[curChunk.value]
@@ -532,5 +536,12 @@ span.tap { cursor: pointer; }
 .controls { display: flex; align-items: center; justify-content: center; gap: 28px;
   .play { .reset-button(); width: 64px; height: 64px; border-radius: 32px; background: var(--r-accent); color: var(--r-on-accent); display: flex; align-items: center; justify-content: center; } }
 .hint { margin: 0; font-size: 12px; color: var(--r-muted); text-align: center; }
+.sheet.tts {
+  // The voice picker uses the app's colour tokens: map them to the reader theme here.
+  --surface: var(--r-chip); --text: var(--r-text); --line: var(--r-line); --muted: var(--r-muted);
+  --accent: var(--r-accent); --bg: var(--r-bg); --chip: var(--r-chip);
+  max-height: 85%; overflow-y: auto;
+  .voice-toggle { align-self: center; min-height: 36px; font-size: 13px; }
+}
 .tts-error { text-align: center; font-size: 13px; color: #B3261E; p { margin: 0 0 4px; } .link-btn { color: var(--r-accent); min-height: 36px; } }
 </style>

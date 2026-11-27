@@ -12,6 +12,7 @@
     spellcheck="false"
     autocomplete="off"
     autocapitalize="off"
+    autocorrect="off"
     wrap="off"
     @input="$emit('update:modelValue', $event.target.value)"
     @scroll="syncScroll"
@@ -77,7 +78,12 @@ defineExpose({ goToLine })
 @mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 .json-editor {
   display: flex;
+  // Fixed height that never shrinks: when the on-screen keyboard shortens the page, the page
+  // scrolls instead of squashing the editor (it clips its overflow, so it could shrink to 0).
+  flex: none;
   height: 460px;
+  min-height: 240px;
+  max-height: 70vh;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--bg);

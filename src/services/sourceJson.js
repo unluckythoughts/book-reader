@@ -35,17 +35,36 @@ function parseError(text, err) {
   const msg = err.message.replace(/^JSON\.parse:\s*/, '')
   let m = /line (\d+) column (\d+)/i.exec(msg)
   let pos = null
-  if (m) return { line: +m[1], column: +m[2], message: tidy(msg) }
+  if (m) return withHints(text, { line: +m[1], column: +m[2], message: tidy(msg) })
   m = /position (\d+)/i.exec(msg)
   if (m) pos = +m[1]
   else if (/unexpected end/i.test(msg)) pos = text.length
+  else {
+    // Older V8 (Android WebView): `Unexpected token 'x', "…snippet…"... is not valid JSON`.
+    // No position, so find the quoted snippet in the text and the token inside it.
+    m = /Unexpected token '(.+?)', "(?:\.\.\.)?([\s\S]*?)"(?:\.\.\.)? is not valid JSON/.exec(msg)
+    if (m) {
+      const at = text.indexOf(m[2])
+      if (at >= 0) pos = at + Math.max(0, m[2].indexOf(m[1]))
+    }
+  }
   const at = pos == null ? { line: null, column: null } : lineCol(text, pos)
-  let message = tidy(msg)
-  if (/double-quoted property name/i.test(message)) message += ' — is there a trailing comma before } or ]?'
-  return { ...at, message }
+  return withHints(text, { ...at, message: tidy(msg) })
+}
+
+/** Add a likely cause to common parse errors. */
+function withHints(text, e) {
+  const curly = /[“”‘’]/.exec(text)
+  if (curly) {
+    const at = lineCol(text, curly.index)
+    return { ...e, line: at.line, column: at.column, message: `Curly quote ${curly[0]} found — JSON needs straight quotes ("). The keyboard or the copied text may have changed them` }
+  }
+  if (/double-quoted property name/i.test(e.message)) e.message += ' — is there a trailing comma before } or ]?'
+  return e
 }
 const tidy = (m) => {
-  const s = m.replace(/\s*(in JSON )?at position \d+.*$/i, '').replace(/\s*at line \d+ column \d+ of the JSON data$/i, '').trim()
+  const s = m.replace(/\s*(in JSON )?at position \d+.*$/i, '').replace(/\s*at line \d+ column \d+ of the JSON data$/i, '')
+    .replace(/, "[\s\S]*"(\.\.\.)? is not valid JSON$/, '').trim()
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 

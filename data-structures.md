@@ -258,6 +258,8 @@ interface RenderedSentence { // a sentence span in the reader, tappable while TT
 interface TtsSettings {
   voiceURI: string | null;   // null → system default
   rate: 0.75 | 1 | 1.25 | 1.5 | 2;
+  pitch: 0.8 | 0.9 | 1 | 1.1 | 1.2; // shown as −2 … +2
+  voiceAllLanguages: boolean; // voice list shows every language, not just the reader's
   highlight: 'indigo' | 'amber' | 'mint' | 'rose';
   minChars: number;          // 0–600, step 20, default 200: a chunk ends at the first ". " after this many characters
   breakAtParagraph: boolean; // default true: every paragraph starts a new chunk, even below minChars

@@ -57,35 +57,74 @@ const webSpeech = () => typeof window !== 'undefined' && 'speechSynthesis' in wi
 export const ttsSupported = () => !!native() || webSpeech()
 
 let nativeVoices = null
-/** Voices as { voiceURI, name, lang } (native voices are addressed by their index). */
+
+const regionName = (() => {
+  try { const d = new Intl.DisplayNames(undefined, { type: 'region' }); return (r) => d.of(r.toUpperCase()) } catch { return (r) => r.toUpperCase() }
+})()
+const languageName = (() => {
+  try { const d = new Intl.DisplayNames(undefined, { type: 'language' }); return (l) => d.of(l) } catch { return (l) => l }
+})()
+
+/** "en-US" → "English (United States)". */
+export function languageLabel(lang) {
+  const [l, r] = (lang || '').replace('_', '-').split('-')
+  if (!l) return 'Other'
+  return r ? `${languageName(l)} (${regionName(r)})` : languageName(l)
+}
+
+/**
+ * Android voices all share a display name like "English United States"; the voice name
+ * ("en-us-x-tpf-local", "en-gb-x-rjs-network", "en-US-language") is what tells them apart.
+ */
+function androidVoiceLabel(id) {
+  const m = /^[a-z]{2,3}-[a-z]{2,4}-x-([a-z0-9]+)-(local|network)$/i.exec(id)
+  if (m) return `Voice ${m[1].toUpperCase()}`
+  if (/-language$/i.test(id)) return 'Default voice'
+  return id
+}
+
+/**
+ * Voices as { voiceURI, name, lang, online } sorted by language, then name.
+ * name is a short label within its language; online = needs internet (often higher quality).
+ */
 export async function listVoices() {
   const call = native()
+  let list = []
   if (call) {
     try {
       const { voices } = await call('getSupportedVoices')
-      nativeVoices = (voices || []).map((v, i) => ({ voiceURI: v.voiceURI || v.name || String(i), name: v.name || v.voiceURI || `Voice ${i + 1}`, lang: v.lang || '' }))
+      // Keep the plugin's order: speak() selects a native voice by its index in this list.
+      nativeVoices = (voices || []).map((v, i) => ({
+        voiceURI: v.voiceURI || String(i),
+        name: androidVoiceLabel(v.voiceURI || ''),
+        lang: v.lang || '',
+        online: v.localService === false || /-network$/i.test(v.voiceURI || '')
+      }))
     } catch {
       nativeVoices = []
     }
-    return nativeVoices
+    list = nativeVoices
+  } else if (webSpeech()) {
+    let v = speechSynthesis.getVoices()
+    if (!v.length) {
+      v = await new Promise((resolve) => {
+        const done = () => resolve(speechSynthesis.getVoices())
+        speechSynthesis.addEventListener('voiceschanged', done, { once: true })
+        setTimeout(done, 1500)
+      })
+    }
+    list = v.map((x) => ({ voiceURI: x.voiceURI, name: x.name, lang: x.lang, online: !x.localService }))
   }
-  if (!webSpeech()) return []
-  const v = speechSynthesis.getVoices()
-  if (v.length) return v
-  return new Promise((resolve) => {
-    const done = () => resolve(speechSynthesis.getVoices())
-    speechSynthesis.addEventListener('voiceschanged', done, { once: true })
-    setTimeout(done, 1500)
-  })
+  return [...list].sort((a, b) => a.lang.localeCompare(b.lang) || Number(a.online) - Number(b.online) || a.name.localeCompare(b.name))
 }
 
 /** Speak one chunk; resolves when finished, rejects on cancel/error. */
-export function speak(text, { rate = 1, voiceURI = null } = {}) {
+export function speak(text, { rate = 1, pitch = 1, voiceURI = null } = {}) {
   return new Promise((resolve, reject) => {
     speak._cancel = () => reject(new Error('cancel'))
     const call = native()
     if (call) {
-      const opts = { text, rate, pitch: 1, volume: 1, lang: navigator.language || 'en-US', queueStrategy: 0 }
+      const opts = { text, rate, pitch, volume: 1, lang: navigator.language || 'en-US', queueStrategy: 0 }
       const run = async () => {
         if (voiceURI) {
           if (!nativeVoices) await listVoices()
@@ -106,6 +145,7 @@ export function speak(text, { rate = 1, voiceURI = null } = {}) {
     }
     const u = new SpeechSynthesisUtterance(text)
     u.rate = rate
+    u.pitch = pitch
     if (voiceURI) {
       const v = speechSynthesis.getVoices().find((x) => x.voiceURI === voiceURI)
       if (v) u.voice = v
@@ -127,4 +167,10 @@ export function cancelSpeech() {
 export function openTtsInstall() {
   const call = native()
   return call ? call('openInstall').catch(() => {}) : Promise.resolve()
+}
+
+/** Speak a short sample with the given settings (used by the voice picker). */
+export function previewVoice({ voiceURI = null, rate = 1, pitch = 1 } = {}) {
+  cancelSpeech()
+  return speak('This is how this voice sounds when it reads your novel aloud.', { voiceURI, rate, pitch }).catch(() => {})
 }

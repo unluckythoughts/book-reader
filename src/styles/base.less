@@ -56,6 +56,8 @@ button, input, select { font: inherit; color: inherit; }
   display: flex;
   flex-direction: column;
   gap: 22px;
+  // Items keep their natural size; a long page scrolls instead of squashing them.
+  > * { flex-shrink: 0; }
 }
 .page-header {
   padding: 28px @gutter 12px;
@@ -85,7 +87,8 @@ button, input, select { font: inherit; color: inherit; }
   font-weight: 600; font-size: 15px; text-decoration: none;
   &.primary { background: var(--accent); color: var(--on-accent); }
   &.secondary { background: var(--surface); color: var(--text); border: 1px solid var(--line); }
-  &.danger { background: transparent; color: var(--danger); border: 1px solid var(--line); }
+  &.danger { background: var(--danger-soft); color: var(--danger); border: 1px solid transparent; }
+  &.dashed { background: transparent; color: var(--accent); border: 1.5px dashed var(--line); &:hover { border-color: var(--accent); } }
   &.pill { height: 40px; border-radius: 20px; font-size: 14px; padding: 0 16px; }
   &.block { width: 100%; }
   &:disabled, &[aria-disabled="true"] { background: var(--chip); color: var(--muted); cursor: not-allowed; pointer-events: none; }

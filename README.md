@@ -81,6 +81,11 @@ While it plays:
 
 To start from a particular sentence, open the read-aloud sheet and tap the sentence.
 
+Pick a voice and pitch in Settings → Read aloud, or under **Voice & pitch** in the read-aloud
+panel. **Play sample** lets you hear a voice first. The list shows voices for your language
+(tick **All languages** for the rest). Voices marked "online" need internet and usually sound
+more natural. On Android, **Get more voices** opens the system screen for downloading voices.
+
 ### Sources and selectors
 
 Each source is described by CSS selectors that run on its HTML (see `SelectorConfig` in

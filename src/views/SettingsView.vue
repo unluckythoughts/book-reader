@@ -37,11 +37,8 @@
     section(aria-label="Read aloud")
       h2.section-label Read aloud
       .list-card
-        .row-link
-          label(for="voice") Voice
-          select#voice.inline(v-model="s.tts.voiceURI")
-            option(:value="null") System default
-            option(v-for="v in voices" :key="v.voiceURI" :value="v.voiceURI") {{ v.name }} ({{ v.lang }})
+        .pad
+          VoicePicker(:tts="s.tts" id="voice")
         .pad
           .lbl Default speed
           SegmentedControl(v-model="s.tts.rate" :options="[0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, label: v + '×' }))" label="Default speed")
@@ -137,7 +134,7 @@ import { useRules } from '@/stores/rules'
 import { useLock } from '@/stores/lock'
 import { useLibrary } from '@/stores/library'
 import { useHistory } from '@/stores/history'
-import { listVoices } from '@/services/tts'
+import VoicePicker from '@/components/VoicePicker.vue'
 import ToggleRow from '@/components/ToggleRow.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import BottomNav from '@/components/BottomNav.vue'
@@ -155,13 +152,11 @@ const themes = [
   { id: 'dark', label: 'Dark', swatch: '#181B21' }
 ]
 
-const voices = ref([])
 const usage = ref({ chapters: 0, cache: 0 })
 const msg = ref('')
 const mb = (b) => (b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB')
 
 onMounted(async () => {
-  voices.value = await listVoices()
   usage.value = await lib.storageUsage()
 })
 

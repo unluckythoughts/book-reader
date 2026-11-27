@@ -84,9 +84,9 @@
               input.mono(v-model="c.value" type="text" aria-label="Selector" placeholder="selector" spellcheck="false")
               button.icon-btn(type="button" aria-label="Remove key" @click="form.custom.splice(i, 1)")
                 AppIcon(name="close" :size="18")
-        button.btn.secondary(type="button" @click="form.custom.push({ key: '', value: '' })")
-          AppIcon(name="plus" :size="16")
-          | Add key
+        button.btn.dashed.block(type="button" @click="form.custom.push({ key: '', value: '' })")
+          AppIcon(name="plus" :size="18" :stroke="2.2")
+          | Add custom key
 
       template(v-else)
         .json-toolbar
@@ -111,7 +111,11 @@
                 span {{ e.message }}
         p.note Fields: #[code name], #[code baseUrl], #[code lang] (#[code EN], #[code JA], #[code ES], #[code OTHER]), #[code config] (selector keys as in the form; missing keys use the defaults) and #[code custom] (#[code [{ "key", "value" }]]).
       p.error(v-if="testError" role="alert") {{ testError }}
-      button.btn.danger(v-if="isEdit" type="button" @click="removeSource") Remove source
+      section.danger-zone(v-if="isEdit" aria-label="Remove source")
+        p Removing {{ existing.name }} takes its novels out of your library and deletes their downloaded chapters.
+        button.btn.danger.block(type="button" @click="removeSource")
+          AppIcon(name="trash" :size="18")
+          | Remove source
 
   .sel-tip#sel-tip(v-if="tip" role="tooltip" :style="tip.style")
     .tip-head {{ tip.key }} · {{ tip.count }} {{ tip.key === 'chapter.remove' ? 'removed' : 'found' }}{{ tip.count > tip.values.length ? ` · first ${tip.values.length}` : '' }}
@@ -359,6 +363,8 @@ input.mono { width: 100%; height: 40px; padding: 0 10px; border-radius: 10px; bo
   ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
   li { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 }
+.danger-zone { margin-top: 12px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px;
+  p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); } }
 .error { margin: 0; color: var(--danger); font-size: 13px; line-height: 1.45; }
 .actions { display: flex; gap: 10px; padding: 12px @gutter 16px; border-top: 1px solid var(--line); background: var(--surface);
   .btn { flex: 1; } }
