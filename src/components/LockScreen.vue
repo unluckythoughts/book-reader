@@ -75,7 +75,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   position: fixed; inset: 0; z-index: 100;
   background: var(--bg); color: var(--text);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-  padding: 24px;
+  padding: calc(24px + var(--sat)) calc(24px + var(--sar)) calc(24px + var(--sab)) calc(24px + var(--sal));
 }
 .top { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .badge { width: 64px; height: 64px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; }

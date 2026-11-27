@@ -6,7 +6,7 @@ import { persist } from './persist'
 export const DEFAULT_SETTINGS = {
   theme: 'system',
   reader: { theme: 'light', fontSize: 18, lineHeight: 1.6, font: 'literata', margin: 'normal', align: 'left' },
-  tts: { voiceURI: null, rate: 1, highlight: 'indigo', minChars: 200, breakAtParagraph: false, background: true, followAlong: true, sleepTimer: 'endOfChapter' },
+  tts: { voiceURI: null, rate: 1, highlight: 'indigo', minChars: 200, breakAtParagraph: true, background: true, followAlong: true, sleepTimer: 'endOfChapter' },
   keepAwake: true,
   volumeKeysScroll: false,
   autoNext: true,
@@ -28,13 +28,17 @@ export const READER_FONTS = {
   atkinson: ['Atkinson', '"Atkinson Hyperlegible", system-ui, sans-serif']
 }
 
+const SETTINGS_VERSION = 2
+
 function merge(def, val) {
   const out = { ...def, ...(val || {}) }
   out.reader = { ...def.reader, ...(val?.reader || {}) }
   out.tts = { ...def.tts, ...(val?.tts || {}) }
-  // Older versions stored a maximum chunk size (and paragraph breaks on by default).
-  // Switch to the minimum-size rule once, with paragraph breaks off.
-  if ('maxChars' in out.tts || 'breakAtSentence' in out.tts) out.tts.breakAtParagraph = false
+  // Settings saved before version 2 had paragraph breaks switched off automatically, not by
+  // the user: turn them back on once. After that the user's choice is kept.
+  if (val && !(val.version >= SETTINGS_VERSION)) out.tts.breakAtParagraph = true
+  out.version = SETTINGS_VERSION
+  // Older versions stored a maximum chunk size instead of a minimum.
   delete out.tts.maxChars
   delete out.tts.breakAtSentence
   return out

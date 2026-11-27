@@ -41,12 +41,37 @@ export function buildChunks(sentences, { minChars = 200, breakAtParagraph = true
   return chunks
 }
 
-export const ttsSupported = () => typeof window !== 'undefined' && 'speechSynthesis' in window
+// ---------- engines ----------
+// Android app: Android's own TTS engine through the @capacitor-community/text-to-speech plugin
+// (the Android WebView has no working speechSynthesis). Browsers: the Web Speech API.
 
-export function listVoices() {
-  if (!ttsSupported()) return Promise.resolve([])
+/** Call a method of the native TextToSpeech plugin, or null outside the Android app. */
+function native() {
+  const cap = typeof window !== 'undefined' && window.Capacitor
+  if (!cap?.isNativePlatform?.() || !cap.nativePromise) return null
+  return (method, opts = {}) => cap.nativePromise('TextToSpeech', method, opts)
+}
+
+const webSpeech = () => typeof window !== 'undefined' && 'speechSynthesis' in window && !native()
+
+export const ttsSupported = () => !!native() || webSpeech()
+
+let nativeVoices = null
+/** Voices as { voiceURI, name, lang } (native voices are addressed by their index). */
+export async function listVoices() {
+  const call = native()
+  if (call) {
+    try {
+      const { voices } = await call('getSupportedVoices')
+      nativeVoices = (voices || []).map((v, i) => ({ voiceURI: v.voiceURI || v.name || String(i), name: v.name || v.voiceURI || `Voice ${i + 1}`, lang: v.lang || '' }))
+    } catch {
+      nativeVoices = []
+    }
+    return nativeVoices
+  }
+  if (!webSpeech()) return []
   const v = speechSynthesis.getVoices()
-  if (v.length) return Promise.resolve(v)
+  if (v.length) return v
   return new Promise((resolve) => {
     const done = () => resolve(speechSynthesis.getVoices())
     speechSynthesis.addEventListener('voiceschanged', done, { once: true })
@@ -57,7 +82,22 @@ export function listVoices() {
 /** Speak one chunk; resolves when finished, rejects on cancel/error. */
 export function speak(text, { rate = 1, voiceURI = null } = {}) {
   return new Promise((resolve, reject) => {
-    if (!ttsSupported()) {
+    speak._cancel = () => reject(new Error('cancel'))
+    const call = native()
+    if (call) {
+      const opts = { text, rate, pitch: 1, volume: 1, lang: navigator.language || 'en-US', queueStrategy: 0 }
+      const run = async () => {
+        if (voiceURI) {
+          if (!nativeVoices) await listVoices()
+          const i = nativeVoices.findIndex((v) => v.voiceURI === voiceURI)
+          if (i >= 0) { opts.voice = i; opts.lang = nativeVoices[i].lang || opts.lang }
+        }
+        return call('speak', opts)
+      }
+      run().then(() => resolve(), reject)
+      return
+    }
+    if (!webSpeech()) {
       // No engine: simulate reading time so highlighting still advances.
       const ms = (text.split(/\s+/).length * 360) / rate + 300
       const t = setTimeout(resolve, ms)
@@ -78,5 +118,13 @@ export function speak(text, { rate = 1, voiceURI = null } = {}) {
 
 export function cancelSpeech() {
   if (speak._cancel) { speak._cancel(); speak._cancel = null }
-  if (ttsSupported()) speechSynthesis.cancel()
+  const call = native()
+  if (call) call('stop').catch(() => {})
+  else if (webSpeech()) speechSynthesis.cancel()
+}
+
+/** Android only: open the system screen to install TTS voice data. */
+export function openTtsInstall() {
+  const call = native()
+  return call ? call('openInstall').catch(() => {}) : Promise.resolve()
 }

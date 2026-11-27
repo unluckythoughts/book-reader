@@ -85,5 +85,5 @@ section { display: flex; flex-direction: column; gap: 10px; }
   &.na { opacity: .5; cursor: not-allowed; } }
 .small { font-size: 12px; }
 .foot { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
-.cancel-setup { position: fixed; top: 16px; right: 16px; z-index: 101; .reset-button(); color: var(--accent); font-weight: 600; min-height: 44px; padding: 0 12px; }
+.cancel-setup { position: fixed; top: calc(16px + var(--sat)); right: calc(16px + var(--sar)); z-index: 101; .reset-button(); color: var(--accent); font-weight: 600; min-height: 44px; padding: 0 12px; }
 </style>

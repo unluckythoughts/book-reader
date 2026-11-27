@@ -147,7 +147,7 @@ function remove() {
   .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); align-self: center; margin: 8px 0 4px; }
   h2 { margin: 4px @gutter 8px; font: 600 20px @font-serif; }
   .body { flex: 1; overflow-y: auto; padding: 4px @gutter 16px; display: flex; flex-direction: column; gap: 16px; }
-  .foot { display: flex; gap: 8px; padding: 12px @gutter calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); .btn { flex: 1; } } }
+  .foot { display: flex; gap: 8px; padding: 12px @gutter 16px; border-top: 1px solid var(--line); .btn { flex: 1; } } }
 .seg-row { display: flex; align-items: center; gap: 12px; .lbl { width: 76px; flex: none; font-size: 13px; font-weight: 600; color: var(--muted); } :deep(.segmented) { flex: 1; } }
 .field input.mono.bad { border-color: var(--danger); }
 .err { color: var(--danger); font-size: 12px; }

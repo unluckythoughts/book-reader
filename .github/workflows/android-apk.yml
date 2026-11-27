@@ -51,12 +51,16 @@ jobs:
       - name: Build web app
         run: npm run build
 
-      - name: Install Capacitor (build-time only, not saved to package.json)
+      # text-to-speech: Android's WebView has no working speechSynthesis, so read aloud uses
+      # Android's own TTS engine through this plugin (it also declares the TTS service query).
+      # Saved to package.json in this throwaway checkout only: `cap add` finds plugins there.
+      - name: Install Capacitor and plugins (CI only, not committed)
         run: |
-          npm install --no-save \
+          npm install \
             @capacitor/core@${CAPACITOR_VERSION} \
             @capacitor/cli@${CAPACITOR_VERSION} \
-            @capacitor/android@${CAPACITOR_VERSION}
+            @capacitor/android@${CAPACITOR_VERSION} \
+            @capacitor-community/text-to-speech@${CAPACITOR_VERSION}
 
       - name: Write Capacitor config
         run: |

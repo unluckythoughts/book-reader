@@ -12,6 +12,7 @@ import { useSettings } from '@/stores/settings'
 import { useLock } from '@/stores/lock'
 import LockScreen from '@/components/LockScreen.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import { setBarsDark } from '@/services/systemBars'
 
 const settings = useSettings()
 const lock = useLock()
@@ -19,11 +20,17 @@ const themeClass = computed(() => (settings.isDark ? 'theme-dark' : 'theme-light
 watchEffect(() => {
   document.documentElement.className = themeClass.value
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', settings.isDark ? '#0E1014' : '#F6F7F9')
+  setBarsDark(settings.isDark)
 })
 </script>
 
 <style lang="less">
-.app { height: 100%; background: var(--bg); }
+.app {
+  height: 100%;
+  // Keep everything clear of the status bar, notch and gesture bar.
+  padding: var(--sat) var(--sar) var(--sab) var(--sal);
+  background: var(--chrome-bg, var(--bg));
+}
 .privacy-cover {
   position: fixed; inset: 0; z-index: 90;
   background: var(--bg);

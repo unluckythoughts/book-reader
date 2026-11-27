@@ -23,7 +23,7 @@ const active = (item) => item.match.includes(route.name)
 .bottom-nav {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 8px 8px calc(14px + env(safe-area-inset-bottom));
+  padding: 8px 8px 14px;
   background: var(--surface);
   border-top: 1px solid var(--line);
   a {

@@ -65,7 +65,7 @@
               span 0 · every sentence
               span 600
             .muted.small Each chunk ends at the first “. ” after this many characters. Text with no “. ” is cut at 1,000.
-        ToggleRow(v-model="s.tts.breakAtParagraph" label="Break at end of paragraph" hint="Start a new chunk at every paragraph, even below the minimum. Short paragraphs then make short chunks")
+        ToggleRow(v-model="s.tts.breakAtParagraph" label="Break at end of paragraph" hint="Start a new chunk at every paragraph, even below the minimum. Turn off to let chunks run across short paragraphs")
         ToggleRow(v-model="s.tts.background" label="Keep reading in background" hint="Continue with the screen off")
         ToggleRow(v-model="s.tts.followAlong" label="Follow along" hint="Scroll to keep the spoken sentence in view")
         .row-link

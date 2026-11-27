@@ -360,6 +360,6 @@ input.mono { width: 100%; height: 40px; padding: 0 10px; border-radius: 10px; bo
   li { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 }
 .error { margin: 0; color: var(--danger); font-size: 13px; line-height: 1.45; }
-.actions { display: flex; gap: 10px; padding: 12px @gutter calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface);
+.actions { display: flex; gap: 10px; padding: 12px @gutter 16px; border-top: 1px solid var(--line); background: var(--surface);
   .btn { flex: 1; } }
 </style>

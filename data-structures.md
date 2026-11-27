@@ -260,7 +260,7 @@ interface TtsSettings {
   rate: 0.75 | 1 | 1.25 | 1.5 | 2;
   highlight: 'indigo' | 'amber' | 'mint' | 'rose';
   minChars: number;          // 0–600, step 20, default 200: a chunk ends at the first ". " after this many characters
-  breakAtParagraph: boolean; // default false; true = every paragraph starts a new chunk, even below minChars
+  breakAtParagraph: boolean; // default true: every paragraph starts a new chunk, even below minChars
   background: boolean;       // keep reading with the screen off
   followAlong: boolean;      // scroll to keep the spoken sentence in view
   sleepTimer: 'off' | 'endOfChapter' | 15 | 30 | 60; // minutes

@@ -85,6 +85,9 @@
     .row
       span.lbl Speed
       SegmentedControl(v-model="tts.rate" :options="[0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, label: v + '×' }))" label="Speed")
+    .tts-error(v-if="ttsError" role="alert")
+      p {{ ttsError }}
+      button.link-btn(v-if="isAndroidApp" type="button" @click="openTtsInstall") Install voice data
     p.hint(v-if="!ttsSupported()") This browser has no speech engine — highlighting runs at reading pace.
     p.hint(v-else) Tap any sentence to read from its part.
 </template>
@@ -99,8 +102,9 @@ import { useHistory } from '@/stores/history'
 import { useConnectivity } from '@/stores/connectivity'
 import { useLock } from '@/stores/lock'
 import { OfflineError } from '@/services/scraper'
-import { splitSentences, buildChunks, speak, cancelSpeech, ttsSupported } from '@/services/tts'
+import { splitSentences, buildChunks, speak, cancelSpeech, ttsSupported, openTtsInstall } from '@/services/tts'
 import AppIcon from '@/components/AppIcon.vue'
+import { setBarsDark, setChromeBg } from '@/services/systemBars'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 
 const props = defineProps({ novelId: String, chapterId: String })
@@ -123,6 +127,12 @@ const THEMES = {
   sepia: { bg: '#F5EDDC', text: '#3A2E22', muted: '#6B5A46', line: '#E2D6BE', accent: '#94461C', onAccent: '#FFFFFF', sheet: '#FBF5E8', chip: '#EDE3CD' },
   dark: { bg: '#121317', text: '#D8DAE0', muted: '#9AA0AC', line: '#262931', accent: '#8E9BFF', onAccent: '#121317', sheet: '#1B1D23', chip: '#262931' }
 }
+// The strips behind the status bar and gesture bar take the reader's colour while it's open.
+watch(() => rs.theme, (t) => {
+  setChromeBg((THEMES[t] || THEMES.light).bg)
+  setBarsDark(t === 'dark')
+}, { immediate: true })
+
 const themeVars = computed(() => {
   const t = THEMES[rs.theme] || THEMES.light
   const hl = rs.theme === 'dark' ? '#323A70' : HIGHLIGHTS[tts.highlight]
@@ -258,6 +268,8 @@ const playing = ref(false)
 const curChunk = ref(-1)
 let session = 0
 let listenStart = 0
+const ttsError = ref('')
+const isAndroidApp = !!window.Capacitor?.isNativePlatform?.()
 
 const chunks = computed(() => buildChunks(sentences.value, { minChars: tts.minChars, breakAtParagraph: tts.breakAtParagraph }))
 const chunkOfSentence = computed(() => {
@@ -294,6 +306,7 @@ function scrollToChunk(i) {
 
 async function playFrom(start) {
   const my = ++session
+  ttsError.value = ''
   playing.value = true
   listenStart = Date.now()
   let i = start
@@ -313,7 +326,8 @@ async function playFrom(start) {
     if (chunks.value.length - i < 4) loadNext()
     try {
       await speak(chunk.text, { rate: tts.rate, voiceURI: tts.voiceURI })
-    } catch {
+    } catch (e) {
+      if (my === session && e?.message !== 'cancel') ttsError.value = `Couldn’t read aloud: ${e?.message || e?.error || 'the speech engine failed'}`
       break
     }
     if (my !== session) return
@@ -441,6 +455,8 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityWake)
 })
 onBeforeUnmount(() => {
+  setChromeBg(null)
+  setBarsDark(settings.isDark)
   stop()
   clearInterval(minuteTimer)
   document.removeEventListener('visibilitychange', onVisibility)
@@ -490,7 +506,7 @@ span.tap { cursor: pointer; }
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
   background: var(--r-sheet); color: var(--r-text); font-family: @font-ui;
   border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.18);
-  padding: 8px 20px calc(20px + env(safe-area-inset-bottom));
+  padding: 8px 20px 20px;
   display: flex; flex-direction: column; gap: 14px;
   .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--r-line); align-self: center; margin-bottom: 4px; }
   .row { display: flex; align-items: center; gap: 12px; .lbl { width: 92px; flex: none; font-size: 13px; color: var(--r-muted); } :deep(.segmented) { flex: 1; border-color: var(--r-line); button[aria-pressed="true"] { background: var(--r-text); color: var(--r-bg); } } }
@@ -516,4 +532,5 @@ span.tap { cursor: pointer; }
 .controls { display: flex; align-items: center; justify-content: center; gap: 28px;
   .play { .reset-button(); width: 64px; height: 64px; border-radius: 32px; background: var(--r-accent); color: var(--r-on-accent); display: flex; align-items: center; justify-content: center; } }
 .hint { margin: 0; font-size: 12px; color: var(--r-muted); text-align: center; }
+.tts-error { text-align: center; font-size: 13px; color: #B3261E; p { margin: 0 0 4px; } .link-btn { color: var(--r-accent); min-height: 36px; } }
 </style>

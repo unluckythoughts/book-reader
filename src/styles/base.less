@@ -1,3 +1,12 @@
+// Safe areas: room for the status bar, notch and gesture bar. The Android app (Capacitor)
+// sets --safe-area-inset-*; iOS and browsers provide env(safe-area-inset-*).
+:root {
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+
 :root, .theme-light {
   --bg: #F6F7F9; --surface: #FFFFFF; --text: #14161B; --muted: #5B6170; --dim: #6B7180;
   --line: #E3E6EB; --chip: #EEF0F3; --accent: #3D4FD1; --on-accent: #FFFFFF; --accent-soft: #E8EBFC;

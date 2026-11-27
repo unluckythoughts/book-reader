@@ -64,11 +64,12 @@ IndexedDB.
 
 ### Read aloud
 
-Read aloud uses the browser's Web Speech API. Chapter text is split into sentences, and the
+Read aloud uses the browser's Web Speech API; in the Android app it uses Android's own
+text-to-speech engine instead, because Android's WebView has no working speech API. Chapter text is split into sentences, and the
 sentences are grouped into chunks: a chunk collects at least *Min characters per chunk*
 (Settings → Read aloud), then ends at the first sentence that finishes with ". ". Sentences
-ending in "!" or "?" don't end a chunk. Chunks run across paragraphs unless you turn on
-*Break at end of paragraph*. The chapter is split into chunks before reading starts, and
+ending in "!" or "?" don't end a chunk. Every paragraph also starts a new chunk, even below
+the minimum; turn off *Break at end of paragraph* to let chunks run across paragraphs. The chapter is split into chunks before reading starts, and
 the highlight, Prev / Next and tap-to-play all move one chunk at a time.
 Text that goes 1,000 characters without a ". " is cut at a word boundary.
 
