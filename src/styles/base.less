@@ -61,6 +61,8 @@ button, input, select { font: inherit; color: inherit; }
 }
 .page-header {
   padding: 28px @gutter 12px;
+  // Under a status bar (Android app, notched phones) the inset already gives room above.
+  padding-top: ~"max(8px, calc(28px - var(--sat)))";
   display: flex;
   align-items: center;
   justify-content: space-between;

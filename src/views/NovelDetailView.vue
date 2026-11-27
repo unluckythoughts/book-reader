@@ -40,8 +40,10 @@
     .progress(v-if="list.length")
       .bar: div(:style="{ width: pct + '%' }")
       span {{ readCount }} / {{ list.length }} read
-    .summary(v-if="summaryParas.length")
-      p(v-for="(para, i) in summaryParas" :key="i") {{ para }}
+    .summary-wrap(v-if="summaryParas.length")
+      .summary(ref="summaryEl" :id="'summary-' + novelId" :class="{ clamped: !summaryOpen && summaryLong }")
+        p(v-for="(para, i) in summaryParas" :key="i") {{ para }}
+      button.more-btn(v-if="summaryLong" type="button" :aria-expanded="summaryOpen" :aria-controls="'summary-' + novelId" @click="summaryOpen = !summaryOpen") {{ summaryOpen ? 'Show less' : 'Show more' }}
     .dl-status(v-if="downloading") Downloading {{ dlDone }} / {{ dlTotal }}…
 
     section.chapters
@@ -74,7 +76,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLibrary } from '@/stores/library'
 import { useConnectivity } from '@/stores/connectivity'
@@ -91,6 +93,24 @@ const novel = computed(() => lib.novel(props.novelId))
 const source = computed(() => novel.value && lib.source(novel.value.sourceId))
 const list = computed(() => lib.chaptersOf(props.novelId))
 const summaryParas = computed(() => (novel.value?.summary || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean))
+// Long summaries are cut to a few lines with a "Show more" toggle.
+const summaryEl = ref(null)
+const summaryOpen = ref(false)
+const summaryLong = ref(false)
+let summaryRo = null
+function measureSummary() {
+  const el = summaryEl.value
+  if (!el || summaryOpen.value) return
+  el.classList.add('clamped')
+  summaryLong.value = el.scrollHeight > el.clientHeight + 1
+  if (!summaryLong.value) el.classList.remove('clamped')
+}
+watch(summaryEl, (el) => {
+  summaryRo?.disconnect()
+  if (el && typeof ResizeObserver !== 'undefined') (summaryRo = new ResizeObserver(measureSummary)).observe(el)
+})
+watch(() => [props.novelId, novel.value?.summary], () => { summaryOpen.value = false; nextTick(measureSummary) }, { immediate: true })
+onBeforeUnmount(() => summaryRo?.disconnect())
 const readCount = computed(() => list.value.filter((c) => c.read).length)
 const unread = computed(() => list.value.length - readCount.value)
 const downloaded = computed(() => list.value.filter((c) => c.downloaded).length)
@@ -183,7 +203,11 @@ async function downloadAll() {
     display: flex; align-items: center; justify-content: center; &[aria-pressed="true"] { color: var(--accent); } } }
 .progress { display: flex; align-items: center; gap: 10px; margin-top: -10px; font-size: 12px; color: var(--muted);
   .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; div { height: 100%; background: var(--accent); } } }
-.summary { font-size: 14px; line-height: 1.55; color: var(--muted); display: flex; flex-direction: column; gap: 8px; p { margin: 0; } }
+.summary-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.summary { font-size: 14px; line-height: 1.55; color: var(--muted); display: flex; flex-direction: column; gap: 8px; p { margin: 0; }
+  &.clamped { max-height: calc(14px * 1.55 * 4); overflow: hidden;
+    mask-image: linear-gradient(to bottom, #000 60%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent); } }
+.more-btn { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); cursor: pointer; }
 .dl-status { font-size: 13px; color: var(--accent); margin-top: -10px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

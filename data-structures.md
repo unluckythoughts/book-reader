@@ -168,6 +168,7 @@ interface Novel {
   inLibrary: boolean;
   addedAt?: ISODate;
   lastCheckedAt?: ISODate;   // last "check for new chapters"
+  detailsVersion?: number;   // parser version the details were fetched with; older ones are re-fetched on open
   newCount: number;          // badge "3 new"
   chapterSortAsc: boolean;   // chapter list order on the novel page
   lastRead?: ReadingPosition;

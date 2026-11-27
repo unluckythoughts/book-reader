@@ -123,11 +123,13 @@ export const useLibrary = defineStore('library', () => {
 
   // ---------- novels ----------
   /** Make sure the novel's details and chapter list are loaded (and refreshed when online). */
+  // Bump when fetchNovel parses details differently, so stored novels are fetched again once.
+  const DETAILS_VERSION = 2
   async function loadNovel(novelId, { refresh = false } = {}) {
     const n = novel(novelId)
     if (!n) return
     const s = source(n.sourceId)
-    if (chapters.value[novelId] && !refresh) return
+    if (chapters.value[novelId] && !refresh && (n.detailsVersion || 0) >= DETAILS_VERSION) return
     if (!net.online) return
     const d = await scraper.fetchNovel(s, n.url, proxy())
     const prev = chaptersOf(novelId)
@@ -140,7 +142,7 @@ export const useLibrary = defineStore('library', () => {
     Object.assign(n, {
       title: d.title || n.title, author: d.author || n.author, coverUrl: d.coverUrl || n.coverUrl,
       status: d.status, summary: d.summary, tags: d.tags.length ? d.tags : n.tags,
-      chapterCount: list.length, lastCheckedAt: nowIso(),
+      chapterCount: list.length, lastCheckedAt: nowIso(), detailsVersion: DETAILS_VERSION,
       newCount: list.filter((c) => c.isNew).length
     })
   }

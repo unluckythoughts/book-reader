@@ -215,12 +215,37 @@ export async function fetchNovel(source, novelUrl, proxy) {
   }
 }
 
-/** Paragraphs inside one element: its <p> tags, else its text split on line breaks (<br> kept). */
+const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'PRE', 'TR', 'TABLE', 'HR'])
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'])
+
+/**
+ * Paragraphs inside one element, in document order. Block elements (<p>, <div>, \u2026) and <br>
+ * break paragraphs; text outside them (e.g. lines after a first <p>) is kept too. Without any
+ * block children, the text is split on line breaks.
+ */
 function blockParagraphs(el) {
-  el.querySelectorAll('br').forEach((br) => br.replaceWith('\n'))
-  const ps = [...el.querySelectorAll('p')]
-  const texts = ps.length ? ps.map((p) => p.textContent) : el.textContent.split(/\n/)
-  return texts.map((t) => t.replace(/[ \t\r\f\v\u00a0]+/g, ' ').trim()).filter(Boolean)
+  const clean = (t) => t.replace(/[ \t\r\f\v\u00a0]+/g, ' ').trim()
+  const hasBlocks = [...el.querySelectorAll('*')].some((e) => BLOCK_TAGS.has(e.tagName))
+  if (!hasBlocks) {
+    el.querySelectorAll('br').forEach((br) => br.replaceWith('\n'))
+    el.querySelectorAll([...SKIP_TAGS].join(',')).forEach((e) => e.remove())
+    return el.textContent.split(/\n/).map(clean).filter(Boolean)
+  }
+  const out = []
+  let cur = ''
+  const flush = () => { const t = clean(cur.replace(/\s+/g, ' ')); if (t) out.push(t); cur = '' }
+  const walk = (node) => {
+    for (const c of node.childNodes) {
+      if (c.nodeType === 3) cur += c.textContent
+      else if (c.nodeType !== 1 || SKIP_TAGS.has(c.tagName)) continue
+      else if (c.tagName === 'BR') flush()
+      else if (BLOCK_TAGS.has(c.tagName)) { flush(); walk(c); flush() }
+      else walk(c)
+    }
+  }
+  walk(el)
+  flush()
+  return out
 }
 
 /**
