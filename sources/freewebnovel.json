@@ -1,0 +1,29 @@
+{
+  "name": "Free Web Novel",
+  "baseUrl": "https://freewebnovel.com",
+  "lang": "EN",
+  "config": {
+    "list.url": "/sort/latest-novel/{page}",
+    "list.item": ".ul-list1 .li-row",
+    "list.title": "h3.tit a",
+    "list.link": "h3.tit a@href",
+    "list.cover": ".pic img@src",
+    "list.nextPage": ".pages strong + a@href",
+    "search.url": "/search?keyword={query}",
+    "search.item": ".ul-list1 .li-row",
+    "novel.title": ".m-desc h1.tit",
+    "novel.author": "span[title=Author] + .right a",
+    "novel.cover": ".m-imgtxt .pic img@src",
+    "novel.status": "span[title=Status] + .right",
+    "novel.summary": ".m-desc .inner",
+    "novel.tags": "span[title=Genre] + .right a",
+    "chapters.item": "#idData li",
+    "chapters.title": "a",
+    "chapters.link": "a@href",
+    "chapter.title": ".top span.chapter",
+    "chapter.content": "#article",
+    "chapter.remove": "script, style, h4, iframe, ins, div",
+    "chapter.next": "li.reader-next-item a@href"
+  },
+  "custom": []
+}

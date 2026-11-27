@@ -1,0 +1,56 @@
+import { defineStore } from 'pinia'
+import { reactive, ref, computed, toRefs } from 'vue'
+import { load } from '@/services/storage'
+import { persist } from './persist'
+
+export const DEFAULT_SETTINGS = {
+  theme: 'system',
+  reader: { theme: 'light', fontSize: 18, lineHeight: 1.6, font: 'literata', margin: 'normal', align: 'left' },
+  tts: { voiceURI: null, rate: 1, highlight: 'indigo', minChars: 200, breakAtParagraph: false, background: true, followAlong: true, sleepTimer: 'endOfChapter' },
+  keepAwake: true,
+  volumeKeysScroll: false,
+  autoNext: true,
+  resume: true,
+  markReadWhen: 'end',
+  updateEveryHours: 6,
+  wifiOnly: true,
+  notifyNew: true,
+  autoDownload: false,
+  corsProxy: '',
+  backupAt: null
+}
+
+export const HIGHLIGHTS = { indigo: '#C9D0FF', amber: '#F5D58A', mint: '#BDE8D2', rose: '#F6C6D0' }
+export const READER_FONTS = {
+  literata: ['Literata', 'Literata, Georgia, serif'],
+  lora: ['Lora', 'Lora, Georgia, serif'],
+  inter: ['Inter', 'Inter, system-ui, sans-serif'],
+  atkinson: ['Atkinson', '"Atkinson Hyperlegible", system-ui, sans-serif']
+}
+
+function merge(def, val) {
+  const out = { ...def, ...(val || {}) }
+  out.reader = { ...def.reader, ...(val?.reader || {}) }
+  out.tts = { ...def.tts, ...(val?.tts || {}) }
+  // Older versions stored a maximum chunk size (and paragraph breaks on by default).
+  // Switch to the minimum-size rule once, with paragraph breaks off.
+  if ('maxChars' in out.tts || 'breakAtSentence' in out.tts) out.tts.breakAtParagraph = false
+  delete out.tts.maxChars
+  delete out.tts.breakAtSentence
+  return out
+}
+
+export const useSettings = defineStore('settings', () => {
+  const s = reactive(merge(DEFAULT_SETTINGS, load('settings')))
+  persist('settings', s)
+
+  const mq = window.matchMedia('(prefers-color-scheme: dark)')
+  const systemDark = ref(mq.matches)
+  mq.addEventListener('change', (e) => (systemDark.value = e.matches))
+  const isDark = computed(() => s.theme === 'dark' || (s.theme === 'system' && systemDark.value))
+
+  function replace(next) {
+    Object.assign(s, merge(DEFAULT_SETTINGS, next))
+  }
+  return { ...toRefs(s), state: s, isDark, replace }
+})

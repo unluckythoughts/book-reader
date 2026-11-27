@@ -1,0 +1,44 @@
+// Design tokens (Less) — colours live in CSS custom properties so themes can switch at runtime.
+@font-ui: Inter, system-ui, sans-serif;
+@font-serif: Literata, Georgia, serif;
+
+@radius-sm: 10px;
+@radius: 14px;
+@radius-lg: 18px;
+@radius-xl: 20px;
+@gutter: 20px;
+@tap: 44px;
+@max-w: 560px;
+
+.card() {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: @radius-lg;
+}
+.section-label() {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.reset-button() {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.icon-btn() {
+  .reset-button();
+  width: @tap;
+  height: @tap;
+  border-radius: (@tap / 2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+  &:hover { background: var(--chip); }
+}
