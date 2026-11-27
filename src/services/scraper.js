@@ -74,7 +74,7 @@ export async function resolveProxy(custom) {
 /** One GET, normalised to { status, text, finalUrl, retryAfter }. */
 async function rawGet(url, via) {
   const res = await fetch(via ? via + encodeURIComponent(url) : url)
-  return { status: res.status, text: await res.text(), finalUrl: res.headers.get('x-final-url') || url, retryAfter: res.headers.get('retry-after') }
+  return { status: res.status, text: await res.text(), type: res.headers.get('content-type') || '', finalUrl: res.headers.get('x-final-url') || url, retryAfter: res.headers.get('retry-after') }
 }
 
 export async function fetchDoc(url, proxy = '') {
@@ -97,9 +97,31 @@ export async function fetchDoc(url, proxy = '') {
   }
   if (res.status === 429) throw new Error(`${new URL(url).host} is limiting requests (HTTP 429). Wait a minute, then try again`)
   if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status} for ${url}${res.status >= 500 ? ': ' + res.text.slice(0, 160) : ''}`)
-  const doc = new DOMParser().parseFromString(res.text, 'text/html')
+  const json = parseJsonBody(res)
+  const doc = new DOMParser().parseFromString(json ? json.html : res.text, 'text/html')
   doc.finalUrl = res.finalUrl
+  if (json) { doc.fromJson = true; doc.json = json.data }
   return doc
+}
+
+/**
+ * Some sites load parts of a page from a JSON API, e.g. { "html": "<li>…</li>", "totalPage": 2 }.
+ * Returns { html, data } for such responses, or null for HTML.
+ */
+function parseJsonBody(res) {
+  const text = res.text.trimStart()
+  if (!/json/i.test(res.type) && !/^[{[]/.test(text)) return null
+  let data
+  try { data = JSON.parse(text) } catch { return null }
+  const html = [data?.html, data?.data?.html, data?.content, data?.data].find((v) => typeof v === 'string')
+  if (html == null) throw new Error('The response is JSON without an "html" field to read')
+  return { html, data }
+}
+
+/** Elements matching css; in a JSON html fragment, its top-level elements if nothing matches. */
+function itemsOf(doc, css) {
+  const found = [...doc.querySelectorAll(css)]
+  return found.length || !doc.fromJson ? found : [...doc.body.children]
 }
 
 export async function fetchNovelList(source, { page = 1, query = '' } = {}, proxy) {
@@ -118,14 +140,69 @@ export async function fetchNovelList(source, { page = 1, query = '' } = {}, prox
   }
 }
 
+const MAX_CHAPTER_PAGES = 100
+
+/**
+ * chapters.pageUrl template → URL of page n. '?…' and '&…' add to the novel URL's query;
+ * '{novelUrl}' is the novel URL; anything else is resolved against the novel URL.
+ */
+export function chapterPageUrl(novelUrl, template, n) {
+  const filled = template.replace(/\{page\}/g, String(n))
+  if (filled.includes('{novelUrl}')) return filled.replace(/\{novelUrl\}/g, novelUrl)
+  if (/^[?&]/.test(filled)) {
+    const u = new URL(novelUrl)
+    for (const [k, v] of new URLSearchParams(filled.slice(1))) u.searchParams.set(k, v)
+    return u.toString()
+  }
+  return absolute(novelUrl, filled)
+}
+const sameUrl = (u) => (u || '').replace(/#.*$/, '').replace(/\/$/, '')
+
+/**
+ * Novel details and its chapter list. When chapters.nextPage is set, the list is followed
+ * page by page (up to MAX_CHAPTER_PAGES) and joined; repeated chapters are skipped.
+ */
 export async function fetchNovel(source, novelUrl, proxy) {
   const c = source.config
   const doc = await fetchDoc(novelUrl, proxy)
-  const chapters = [...doc.querySelectorAll(parseSel(c['chapters.item']).css)].map((el, i) => ({
-    num: i + 1,
-    title: pick(el, c['chapters.title']) || 'Chapter ' + (i + 1),
-    url: absolute(novelUrl, pick(el, c['chapters.link']))
-  }))
+  const chapters = []
+  const seenChapters = new Set()
+  const collect = (page) => {
+    const base = page.finalUrl || novelUrl
+    for (const el of itemsOf(page, parseSel(c['chapters.item']).css)) {
+      const url = absolute(base, pick(el, c['chapters.link']))
+      if (!url || seenChapters.has(sameUrl(url))) continue
+      seenChapters.add(sameUrl(url))
+      const num = chapters.length + 1
+      chapters.push({ num, title: pick(el, c['chapters.title']) || 'Chapter ' + num, url })
+    }
+  }
+  collect(doc)
+  if (c['chapters.pageUrl']) {
+    // Numbered pages (or an API) for the chapter list: request page 2, 3, … until the site's
+    // page count is reached or a page adds no new chapters.
+    for (let n = 2; n <= MAX_CHAPTER_PAGES + 1; n++) {
+      const page = await fetchDoc(chapterPageUrl(novelUrl, c['chapters.pageUrl'], n), proxy)
+      const before = chapters.length
+      collect(page)
+      const total = Number(page.json?.totalPage ?? page.json?.totalPages ?? page.json?.last_page ?? page.json?.data?.totalPage)
+      if (chapters.length === before || (total && n >= total)) break
+    }
+  } else if (c['chapters.nextPage']) {
+    const seenPages = new Set([sameUrl(doc.finalUrl || novelUrl)])
+    let page = doc
+    for (let n = 0; n < MAX_CHAPTER_PAGES; n++) {
+      const href = pick(page, c['chapters.nextPage'])
+      if (!href || /^(javascript:|#)/i.test(href)) break
+      const next = absolute(page.finalUrl || novelUrl, href)
+      if (seenPages.has(sameUrl(next))) break
+      seenPages.add(sameUrl(next))
+      page = await fetchDoc(next, proxy)
+      const before = chapters.length
+      collect(page)
+      if (chapters.length === before) break // a page with no new chapters: stop
+    }
+  }
   const status = pick(doc, c['novel.status'])
   return {
     title: pick(doc, c['novel.title']),
@@ -225,7 +302,17 @@ export async function testSelectors(source, proxy) {
   if (novelHref) {
     const novelUrl = absolute(listUrl, novelHref)
     const novelDoc = await fetchDoc(novelUrl, proxy)
-    ;['novel.title', 'novel.author', 'novel.cover', 'novel.status', 'novel.summary', 'novel.tags', 'chapters.item', 'chapters.title', 'chapters.link'].forEach((k) => count(novelDoc, k))
+    ;['novel.title', 'novel.author', 'novel.cover', 'novel.status', 'novel.summary', 'novel.tags', 'chapters.item', 'chapters.title', 'chapters.link', 'chapters.nextPage'].forEach((k) => count(novelDoc, k))
+    if (c['chapters.pageUrl']) {
+      // Page 2 of the chapter list: how many chapters it adds.
+      try {
+        const p2 = await fetchDoc(chapterPageUrl(novelUrl, c['chapters.pageUrl'], 2), proxy)
+        const els = itemsOf(p2, parseSel(c['chapters.item']).css)
+        results['chapters.pageUrl'] = { count: els.length, values: els.slice(0, MAX_SAMPLES).map((el) => describe(el, 'chapters.item', null, p2.finalUrl || novelUrl)) }
+      } catch {
+        results['chapters.pageUrl'] = { count: 0, values: [] }
+      }
+    }
     const ch = novelDoc.querySelector(parseSel(c['chapters.item']).css)
     const chHref = ch && pick(ch, c['chapters.link'])
     if (chHref) {

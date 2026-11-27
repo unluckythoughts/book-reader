@@ -74,7 +74,7 @@
                 span.res(v-if="tested && key in results" :class="results[key].count > 0 ? 'ok' : 'bad'" :tabindex="results[key].count > 0 ? 0 : null" :aria-describedby="tip && tip.key === key ? 'sel-tip' : null" @mouseenter="showTip(key, $event)" @focus="showTip(key, $event)" @mouseleave="tip = null" @blur="tip = null")
                   AppIcon(:name="results[key].count > 0 ? 'check' : 'close'" :size="12" :stroke="2.6")
                   | {{ resultLabel(key) }}
-              input.mono(:id="'cfg-' + key" v-model="form.config[key]" type="text" spellcheck="false" autocomplete="off" :placeholder="DEFAULT_CONFIG[key]" :class="{ bad: tested && results[key]?.count === 0 }")
+              input.mono(:id="'cfg-' + key" v-model="form.config[key]" type="text" spellcheck="false" autocomplete="off" :placeholder="DEFAULT_CONFIG[key] || SELECTOR_HINTS[key] || ''" :class="{ bad: tested && results[key]?.count === 0 }")
 
         section.group(v-if="form.custom.length")
           .ghead: h2 Custom
@@ -132,7 +132,7 @@ import { useRouter } from 'vue-router'
 import { useLibrary } from '@/stores/library'
 import { useSettings } from '@/stores/settings'
 import { useConnectivity } from '@/stores/connectivity'
-import { CATALOG, SELECTOR_GROUPS, DEFAULT_CONFIG, LANGS } from '@/services/catalog'
+import { CATALOG, SELECTOR_GROUPS, DEFAULT_CONFIG, SELECTOR_HINTS, LANGS } from '@/services/catalog'
 import { testSelectors } from '@/services/scraper'
 import { sourceToJson, parseSourceJson } from '@/services/sourceJson'
 import AppIcon from '@/components/AppIcon.vue'

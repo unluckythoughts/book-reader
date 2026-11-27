@@ -73,7 +73,13 @@ export const useLibrary = defineStore('library', () => {
     const s = source(id)
     if (!s) return
     const configChanged = patch.config && JSON.stringify(patch.config) !== JSON.stringify(s.config)
+    const listKeys = (cfg) => JSON.stringify(Object.entries(cfg || {}).filter(([k]) => k.startsWith('chapters.')))
+    const chapterListChanged = patch.config && listKeys(patch.config) !== listKeys(s.config)
     Object.assign(s, patch, { updatedAt: nowIso() })
+    // New chapter-list selectors: refresh library novels' chapter lists (progress is kept, matched by URL).
+    if (chapterListChanged) {
+      for (const n of novels.value.filter((x) => x.sourceId === id && x.inLibrary)) loadNovel(n.id, { refresh: true }).catch(() => {})
+    }
     // New selectors: drop downloaded chapter text so it's fetched again with them.
     if (configChanged) {
       for (const n of novels.value.filter((x) => x.sourceId === id)) {

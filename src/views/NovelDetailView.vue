@@ -48,8 +48,11 @@
         h2 Chapters
         .r
           span.muted {{ unread }} unread · {{ downloaded }} downloaded
+          button.icon-btn(type="button" aria-label="Refresh chapter list from the source" title="Refresh chapters" :disabled="refreshing || !net.online" @click="refresh")
+            AppIcon(name="refresh" :size="18" :class="{ spin: refreshing }")
           button.icon-btn(type="button" :aria-label="novel.chapterSortAsc ? 'Sort newest first' : 'Sort oldest first'" @click="lib.setSort(novel.id, !novel.chapterSortAsc)")
             AppIcon(name="sort" :size="18")
+      p.refresh-note(v-if="refreshNote" role="status") {{ refreshNote }}
       .empty(v-if="loading") Loading chapters…
       ol(v-else)
         li(v-for="c in visible" :key="c.id")
@@ -121,7 +124,26 @@ async function load(refresh = false) {
 watch(() => props.novelId, () => load(false), { immediate: true })
 
 const menu = ref(false)
-function refresh() { menu.value = false; load(true) }
+const refreshing = ref(false)
+const refreshNote = ref('')
+let noteTimer
+/** Fetch the novel's details and full chapter list from the source again (progress is kept). */
+async function refresh() {
+  menu.value = false
+  if (refreshing.value) return
+  if (!net.online) { refreshNote.value = 'You’re offline — connect to refresh the chapter list.'; return }
+  refreshing.value = true
+  refreshNote.value = ''
+  clearTimeout(noteTimer)
+  const before = list.value.length
+  await load(true)
+  refreshing.value = false
+  if (loadError.value) return
+  const after = list.value.length
+  const added = after - before
+  refreshNote.value = `Updated · ${after} chapters` + (added > 0 ? ` (${added} new)` : added < 0 ? ` (${-added} fewer)` : ' · no new chapters')
+  noteTimer = setTimeout(() => (refreshNote.value = ''), 6000)
+}
 function markAll(read) { menu.value = false; for (const c of list.value) lib.markRead(c.id, read) }
 
 const downloading = ref(false)
@@ -161,6 +183,9 @@ async function downloadAll() {
   .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; div { height: 100%; background: var(--accent); } } }
 .summary { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
 .dl-status { font-size: 13px; color: var(--accent); margin-top: -10px; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.refresh-note { margin: 0; font-size: 13px; color: var(--accent); }
 .chapters { display: flex; flex-direction: column; gap: 6px;
   .head { display: flex; align-items: center; justify-content: space-between; h2 { margin: 0; font: 600 18px @font-serif; }
     .r { display: flex; align-items: center; gap: 4px; font-size: 12px; } }

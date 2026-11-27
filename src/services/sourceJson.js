@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG, LANGS } from './catalog.js'
 import { normalizeCss } from './scraper.js'
 
 const TOP_KEYS = ['name', 'baseUrl', 'lang', 'config', 'custom']
-const URL_KEYS = new Set(['list.url', 'search.url'])
+const URL_KEYS = new Set(['list.url', 'search.url', 'chapters.pageUrl'])
 
 export function sourceToJson(src) {
   return JSON.stringify({
@@ -112,7 +112,7 @@ export function parseSourceJson(text) {
       if (!(k in DEFAULT_CONFIG)) add(path, `Unknown selector key "${k}". Put extra selectors in "custom"`, k)
       else if (typeof v !== 'string') add(path, `"${k}" must be a string`, k)
       else if (URL_KEYS.has(k)) {
-        if (v && !/^(\/|https?:\/\/)/.test(v)) add(path, `"${k}" must be a path starting with / or a full URL`, k)
+        if (v && !/^(\/|[?&]|\{novelUrl\}|https?:\/\/)/.test(v)) add(path, `"${k}" must start with /, ?, & or a full URL`, k)
       } else if (v.trim()) {
         const css = v.replace(/@[\w-]+\s*$/, '').trim()
         if (css && !validCss(css)) add(path, `"${k}" isn’t a valid CSS selector: ${v}`, k)

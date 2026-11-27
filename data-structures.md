@@ -67,6 +67,8 @@ interface SelectorConfig {
   'chapters.item': string;   // '#chapter-list li'
   'chapters.title': string;  // 'a'
   'chapters.link': string;   // 'a@href'
+  'chapters.pageUrl': string;  // optional: page n of the chapter list, e.g. '?page={page}' or an API returning { html }
+  'chapters.nextPage': string; // optional: next page of the chapter list, e.g. '.pagination a.next@href'
   // Chapter page (reading text)
   'chapter.title': string;
   'chapter.content': string; // '#chapter-content'

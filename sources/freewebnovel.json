@@ -20,6 +20,7 @@
     "chapters.item": "#idData li",
     "chapters.title": "a",
     "chapters.link": "a@href",
+    "chapters.pageUrl": "?ajax=chapters&page={page}&pageSize=40",
     "chapter.title": ".top span.chapter",
     "chapter.content": "#article",
     "chapter.remove": "script, style, h4, iframe, ins, div",

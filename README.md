@@ -115,6 +115,25 @@ through a proxy:
   example `https://your-proxy.example/?url=`. Use only a proxy you run or trust, because it
   sees every page you read.
 
+If a novel's chapter list is split across pages, there are two optional keys:
+
+- `chapters.pageUrl`: a URL for page *n* of the list, with `{page}`. A value starting with `?`
+  or `&` is added to the novel's URL (for example `?page={page}`); `{novelUrl}` inserts it
+  anywhere. The app requests pages 2, 3, … until the site's page count (`totalPage` in a JSON
+  reply) is reached, a page adds no new chapters, or 100 pages. It also works with APIs that
+  reply with JSON holding the list as HTML in an `html` field: the item selector is tried on
+  that HTML, and its top-level elements are used if nothing matches. freewebnovel.com uses
+  `?ajax=chapters&page={page}&pageSize=40`.
+- `chapters.nextPage`: a "next page" link to follow instead, for example
+  `.pagination a.next@href`. It's used only when `chapters.pageUrl` is empty.
+
+Saving a source with changed chapter-list keys refreshes the chapter lists of its novels in
+your library; reading progress is kept.
+
+With `chapters.nextPage`, the app follows the link page by page and joins the lists, skipping
+repeated chapters. It stops when there's no next link, when a page repeats or adds no new
+chapters, or after 100 pages.
+
 Some sites list only part of a novel's chapters. When the reader reaches the end of the
 list, it follows the last chapter's `chapter.next` link to keep going.
 
@@ -137,7 +156,7 @@ JSON → Import**, then **Save source**:
 
 | File | Site |
 | --- | --- |
-| [sources/freewebnovel.json](sources/freewebnovel.json) | freewebnovel.com (its chapter list shows 40 chapters; later ones are reached through each chapter's next link) |
+| [sources/freewebnovel.json](sources/freewebnovel.json) | freewebnovel.com (full chapter list through its chapter-list API) |
 
 ### Offline
 
