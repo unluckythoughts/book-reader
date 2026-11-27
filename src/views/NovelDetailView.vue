@@ -40,7 +40,8 @@
     .progress(v-if="list.length")
       .bar: div(:style="{ width: pct + '%' }")
       span {{ readCount }} / {{ list.length }} read
-    p.summary(v-if="novel.summary") {{ novel.summary }}
+    .summary(v-if="summaryParas.length")
+      p(v-for="(para, i) in summaryParas" :key="i") {{ para }}
     .dl-status(v-if="downloading") Downloading {{ dlDone }} / {{ dlTotal }}…
 
     section.chapters
@@ -89,6 +90,7 @@ const net = useConnectivity()
 const novel = computed(() => lib.novel(props.novelId))
 const source = computed(() => novel.value && lib.source(novel.value.sourceId))
 const list = computed(() => lib.chaptersOf(props.novelId))
+const summaryParas = computed(() => (novel.value?.summary || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean))
 const readCount = computed(() => list.value.filter((c) => c.read).length)
 const unread = computed(() => list.value.length - readCount.value)
 const downloaded = computed(() => list.value.filter((c) => c.downloaded).length)
@@ -181,7 +183,7 @@ async function downloadAll() {
     display: flex; align-items: center; justify-content: center; &[aria-pressed="true"] { color: var(--accent); } } }
 .progress { display: flex; align-items: center; gap: 10px; margin-top: -10px; font-size: 12px; color: var(--muted);
   .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; div { height: 100%; background: var(--accent); } } }
-.summary { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.summary { font-size: 14px; line-height: 1.55; color: var(--muted); display: flex; flex-direction: column; gap: 8px; p { margin: 0; } }
 .dl-status { font-size: 13px; color: var(--accent); margin-top: -10px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

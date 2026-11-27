@@ -52,7 +52,7 @@ IndexedDB.
 | --- | --- | --- |
 | Library | `#/` | Continue-reading card, weekly stats, filter chips (All / Reading / Finished / Not started), "N new" badges, check for new chapters, theme toggle |
 | Sources | `#/sources` | Your sources and their status, search across all sources |
-| Add source | `#/sources/add` | Add **by URL** with a full CSS-selector config, as a form or as JSON text, including Test selectors and custom keys. **From catalog** adds a ready-made source in one tap; the catalog is empty until real sites are added to `CATALOG` in `src/services/catalog.js` |
+| Add source | `#/sources/add` | Add **by URL** with a full CSS-selector config, as a form or as JSON text, including Test selectors and custom keys. **From catalog** adds a ready-made source in one tap, from the downloaded source catalog |
 | Edit source | `#/sources/:id/edit` | Override catalog selectors, reset to the catalog version, remove the source |
 | Source list | `#/sources/:id` | Latest / Completed tabs, search, "In library" badges, saved list when offline |
 | Novel | `#/novel/:id` | Details and tags, Continue button, add to or remove from library, download all, chapter list showing read / new / downloaded, sort, mark as read |
@@ -150,6 +150,26 @@ paste or edit the whole source as text. It's checked as you type:
 Click an error to jump to its line. You can't save, test or switch back to the form until
 the JSON is valid. **Format** re-indents it, **Paste** replaces it with the clipboard, and
 **Import** loads a `.json` file. Selector keys left out of `config` use the defaults.
+
+### Source catalog
+
+**Add source → From catalog** lists ready-made sources from a JSON file, by default
+[catalogue.json](https://raw.githubusercontent.com/unluckythoughts/chapterly/refs/heads/main/catalogue/catalogue.json)
+in the `unluckythoughts/chapterly` repo. Change it in **Settings → Library & downloads → Source
+catalog**. The file holds a `sources` list, each entry in the same shape as a source's JSON:
+
+```json
+{ "sources": [ { "name": "…", "baseUrl": "https://…", "lang": "EN", "config": { … }, "custom": [] } ] }
+```
+
+- The app downloads it when it starts and when you open the catalog (at most every 5 minutes;
+  **Update** forces it), and keeps a copy for offline use. Entries that fail the same checks as
+  the JSON editor are skipped and listed.
+- Each entry's ID is its site's domain, and its version is a hash of its config. A site you
+  already have, even one added by URL, shows as **Added**. To remove a source, use **Edit
+  source → Remove source**.
+- When an entry changes, sources added from it take the new config, except keys you edited.
+  **Reset to catalog version** in Edit source drops your edits.
 
 Ready-made configs live in [sources/](sources/). Load one with **Add source → By URL →
 JSON → Import**, then **Save source**:

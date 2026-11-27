@@ -101,6 +101,12 @@
           .field
             input#proxy.mono(v-model.trim="s.corsProxy" type="url" placeholder="https://your-proxy.example/?url=")
           .muted.small Leave empty to use the built-in proxy of #[code make dev] / #[code make preview]. On a static host, set a proxy here; Chapterly puts it before each source URL.
+        .pad
+          label.lbl(for="catalog-url") Source catalog
+          .field
+            input#catalog-url.mono(v-model.trim="s.catalogUrl" type="url" :placeholder="DEFAULT_CATALOG_URL" @change="catalog.refresh({ force: true })")
+          .muted.small A JSON file with a #[code sources] list, shown under #[strong Add source → From catalog]. Leave empty for the default catalog.
+          .muted.small(v-if="catalog.error") {{ catalog.error }}
 
     section(aria-label="Privacy and security")
       h2.section-label Privacy & security
@@ -135,6 +141,7 @@ import { useLock } from '@/stores/lock'
 import { useLibrary } from '@/stores/library'
 import { useHistory } from '@/stores/history'
 import VoicePicker from '@/components/VoicePicker.vue'
+import { useCatalog, DEFAULT_CATALOG_URL } from '@/stores/catalog'
 import ToggleRow from '@/components/ToggleRow.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import BottomNav from '@/components/BottomNav.vue'
@@ -145,6 +152,7 @@ const rules = useRules()
 const lock = useLock()
 const lib = useLibrary()
 const history = useHistory()
+const catalog = useCatalog()
 
 const themes = [
   { id: 'system', label: 'System', swatch: 'linear-gradient(135deg, #FFFFFF 50%, #181B21 50%)' },

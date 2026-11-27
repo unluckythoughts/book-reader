@@ -12,12 +12,19 @@
 
   .screen-body(@scroll.passive="tip = null")
     //- ---------- Catalog ----------
-    template(v-if="tab === 'catalog' && !CATALOG.length")
+    template(v-if="tab === 'catalog' && !cat.entries.length")
       .cat-empty
         AppIcon(name="globe" :size="36" :stroke="1.6")
-        h2 The catalog is empty
-        p No ready-made sources yet. Set up any site yourself with its CSS selectors.
-        button.btn.primary(type="button" @click="tab = 'url'") Add by URL
+        template(v-if="cat.loading")
+          h2 Loading catalog…
+        template(v-else-if="cat.error")
+          h2 Catalog unavailable
+          p {{ cat.error }}
+          button.btn.primary(type="button" :disabled="!net.online" @click="cat.refresh({ force: true })") Retry
+        template(v-else)
+          h2 The catalog is empty
+          p No ready-made sources yet. Set up any site yourself with its CSS selectors.
+        button.btn.secondary(type="button" @click="tab = 'url'") Add by URL
     template(v-else-if="tab === 'catalog'")
       label.search-field
         AppIcon(name="search" :size="18")
@@ -29,8 +36,15 @@
           .body
             .name {{ c.name }}
             .muted.small {{ LANGS[c.lang] }} · {{ c.domain }}
-          button(type="button" :class="{ added: isAdded(c) }" :disabled="!net.online && !isAdded(c)" @click="toggleCatalog(c)") {{ isAdded(c) ? 'Added' : 'Add' }}
-      p.note Catalog sources come with a ready-made selector config. Can’t find a site? Set one up yourself under #[strong By URL].
+          button(v-if="cat.addedSource(c)" type="button" class="added" disabled :title="'Already in your sources as ' + cat.addedSource(c).name") Added
+          button(v-else type="button" :disabled="!net.online" @click="cat.add(c)") Add
+      .empty(v-if="!catalog.length") No catalog sources match “{{ catQuery }}”.
+      p.error(v-if="cat.error" role="alert") {{ cat.error }} Showing the saved copy.
+      p.note(v-if="cat.skipped.length") Skipped {{ cat.skipped.length }} invalid {{ cat.skipped.length === 1 ? 'entry' : 'entries' }}: {{ cat.skipped.join(' · ') }}
+      .cat-foot
+        span.muted.small {{ cat.entries.length }} {{ cat.entries.length === 1 ? 'source' : 'sources' }}{{ cat.fetchedAt ? ' · updated ' + ago(cat.fetchedAt) : '' }}
+        button.link-btn(type="button" :disabled="cat.loading || !net.online" @click="cat.refresh({ force: true })") {{ cat.loading ? 'Updating…' : 'Update' }}
+      p.note Catalog sources come with a ready-made selector config. Can’t find a site? Set one up yourself under #[strong By URL]. To remove one you added, open it from Sources and choose #[strong Edit → Remove source].
 
     //- ---------- By URL / Edit ----------
     template(v-else)
@@ -132,7 +146,8 @@ import { useRouter } from 'vue-router'
 import { useLibrary } from '@/stores/library'
 import { useSettings } from '@/stores/settings'
 import { useConnectivity } from '@/stores/connectivity'
-import { CATALOG, SELECTOR_GROUPS, DEFAULT_CONFIG, SELECTOR_HINTS, LANGS } from '@/services/catalog'
+import { SELECTOR_GROUPS, DEFAULT_CONFIG, SELECTOR_HINTS, LANGS } from '@/services/catalog'
+import { useCatalog } from '@/stores/catalog'
 import { testSelectors } from '@/services/scraper'
 import { sourceToJson, parseSourceJson } from '@/services/sourceJson'
 import AppIcon from '@/components/AppIcon.vue'
@@ -152,12 +167,15 @@ const backTo = computed(() => (isEdit.value ? `/sources/${props.sourceId}` : '/s
 
 // ---------- catalog ----------
 const catQuery = ref('')
-const catalog = computed(() => CATALOG.filter((c) => !catQuery.value || (c.name + c.domain).toLowerCase().includes(catQuery.value.toLowerCase())))
-const isAdded = (c) => lib.sources.some((s) => s.catalogId === c.id)
-function toggleCatalog(c) {
-  const s = lib.sources.find((x) => x.catalogId === c.id)
-  if (s) lib.removeSource(s.id)
-  else lib.addSource({ name: c.name, baseUrl: c.baseUrl, lang: c.lang, letter: c.letter, tile: c.tile, origin: 'catalog', catalogId: c.id, catalogVersion: c.version, config: { ...c.config } })
+const cat = useCatalog()
+cat.refresh()
+const catalog = computed(() => cat.entries.filter((c) => !catQuery.value || (c.name + c.domain).toLowerCase().includes(catQuery.value.toLowerCase())))
+function ago(iso) {
+  const m = Math.round((Date.now() - new Date(iso)) / 60e3)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  if (m < 1440) return `${Math.round(m / 60)} h ago`
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
 // ---------- form ----------
@@ -173,7 +191,7 @@ const canSave = computed(() => (mode.value === 'json' ? jsonValid.value : /^http
 const originLine = computed(() => {
   const s = existing.value
   const d = new Date(s.addedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-  return s.origin === 'catalog' ? `From catalog · config v${s.catalogVersion || 1}` : `Added by URL · ${d}`
+  return s.origin === 'catalog' ? `From catalog · version ${s.catalogVersion || '—'}` : `Added by URL · ${d}`
 })
 const saveLabel = computed(() => {
   if (tab.value === 'catalog') return 'Done'
@@ -182,9 +200,9 @@ const saveLabel = computed(() => {
 })
 
 function resetToCatalog() {
-  const c = CATALOG.find((x) => x.id === existing.value.catalogId)
+  const c = cat.find(existing.value.catalogId)
   form.config = { ...DEFAULT_CONFIG, ...(c?.config || {}) }
-  form.custom = []
+  form.custom = (c?.custom || []).map((x) => ({ ...x }))
   tested.value = false
 }
 
@@ -296,7 +314,7 @@ async function save() {
   const data = { name: form.name, baseUrl: form.baseUrl.replace(/\/$/, ''), lang: form.lang, config: { ...form.config }, custom: form.custom.filter((c) => c.key) }
   if (isEdit.value) {
     const s = existing.value
-    const base = s.origin === 'catalog' ? { ...DEFAULT_CONFIG, ...(CATALOG.find((c) => c.id === s.catalogId)?.config || {}) } : {}
+    const base = s.origin === 'catalog' ? { ...DEFAULT_CONFIG, ...(cat.find(s.catalogId)?.config || {}) } : {}
     const overrides = Object.fromEntries(Object.entries(data.config).filter(([k, v]) => base[k] !== v))
     await lib.updateSource(s.id, { ...data, overrides, letter: data.name[0].toUpperCase() })
     router.push(`/sources/${s.id}`)
@@ -327,6 +345,7 @@ async function removeSource() {
 .cat-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 48px 16px; color: var(--muted);
   h2 { margin: 6px 0 0; font: 600 20px @font-serif; color: var(--text); }
   p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; } }
+.cat-foot { display: flex; align-items: center; justify-content: space-between; .link-btn { min-height: 36px; font-size: 13px; } }
 .note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted);
   code { font-size: 12px; background: var(--chip); padding: 1px 5px; border-radius: 5px; } }
 .origin { .card(); padding: 14px; display: flex; flex-direction: column; gap: 8px;

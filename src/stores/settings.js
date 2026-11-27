@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   notifyNew: true,
   autoDownload: false,
   corsProxy: '',
+  catalogUrl: '',              // empty = the default catalog (src/stores/catalog.js)
   backupAt: null
 }
 

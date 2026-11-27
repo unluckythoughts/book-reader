@@ -33,10 +33,7 @@ export const DEFAULT_CONFIG = {
   'chapter.next': 'a.next-chapter@href'
 }
 
-// Ready-made sources for the "From catalog" tab. Empty for now; add real sites as:
-// { id: 'slug', name: 'Site name', domain: 'site.com', lang: 'EN', letter: 'S', tile: '#2F4B7C',
-//   baseUrl: 'https://site.com', version: 1, updatedAt: '2026-11-28T00:00:00.000Z', config: { ...DEFAULT_CONFIG, ... } }
-export const CATALOG = []
+// The "From catalog" list is downloaded at runtime: see src/stores/catalog.js.
 
 export const LANGS = { EN: 'English', JA: 'Japanese', ES: 'Spanish', OTHER: 'Other' }
 

@@ -13,9 +13,12 @@ import { useLock } from '@/stores/lock'
 import LockScreen from '@/components/LockScreen.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { setBarsDark } from '@/services/systemBars'
+import { useCatalog } from '@/stores/catalog'
 
 const settings = useSettings()
 const lock = useLock()
+// Fetch the source catalog in the background; updates reach sources added from it.
+if (navigator.onLine) useCatalog().refresh()
 const themeClass = computed(() => (settings.isDark ? 'theme-dark' : 'theme-light'))
 watchEffect(() => {
   document.documentElement.className = themeClass.value

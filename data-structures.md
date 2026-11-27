@@ -161,7 +161,7 @@ interface Novel {
   coverUrl?: string;
   coverColor: string;        // fallback generated cover, '#2F4B7C'
   status: 'Ongoing' | 'Completed' | 'Unknown';
-  summary: string;
+  summary: string;           // paragraphs separated by a blank line (\n\n)
   tags: string[];
   chapterCount: number;
   sourceUpdatedAt?: ISODate; // "updated 2 h ago" on the source list

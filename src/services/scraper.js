@@ -209,7 +209,7 @@ export async function fetchNovel(source, novelUrl, proxy) {
     author: pick(doc, c['novel.author']),
     coverUrl: absolute(novelUrl, pick(doc, c['novel.cover'])),
     status: /complete/i.test(status) ? 'Completed' : status ? 'Ongoing' : 'Unknown',
-    summary: pick(doc, c['novel.summary']),
+    summary: pickParagraphs(doc, c['novel.summary']).join('\n\n'),
     tags: pickAll(doc, c['novel.tags']).filter(Boolean),
     chapters
   }
@@ -221,6 +221,20 @@ function blockParagraphs(el) {
   const ps = [...el.querySelectorAll('p')]
   const texts = ps.length ? ps.map((p) => p.textContent) : el.textContent.split(/\n/)
   return texts.map((t) => t.replace(/[ \t\r\f\v\u00a0]+/g, ' ').trim()).filter(Boolean)
+}
+
+/**
+ * All text paragraphs a selector matches: each match is a paragraph (or several, if it holds
+ * <p>s or line breaks); matches nested inside another match are skipped. Used for novel.summary.
+ */
+function pickParagraphs(root, sel) {
+  if (!sel) return []
+  const { css, attr } = parseSel(sel)
+  if (attr) return pickAll(root, sel).map((t) => t.trim()).filter(Boolean)
+  let els
+  try { els = [...root.querySelectorAll(css)] } catch { return [] }
+  els = els.filter((el) => !els.some((o) => o !== el && o.contains(el)))
+  return els.flatMap((el) => blockParagraphs(el.cloneNode(true)))
 }
 
 /**
