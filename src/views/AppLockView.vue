@@ -6,14 +6,14 @@
     h1 App lock
   .screen-body
     .list-card
-      ToggleRow(:model-value="lock.enabled" label="Lock Chapterly" :hint="lock.enabled ? 'Ask for your PIN when you open the app' : 'Anyone with your device can open your library'" @update:model-value="setEnabled")
+      ToggleRow(:model-value="lock.enabled" label="Lock Chapterly" :hint="lock.enabled ? (lock.bioReady ? 'Ask for your fingerprint, face or PIN when you open the app' : 'Ask for your PIN when you open the app') : 'Anyone with your device can open your library'" @update:model-value="setEnabled")
 
     template(v-if="lock.enabled")
       section
         h2.section-label Unlock with
         .list-card
-          label.radio(v-for="m in methods" :key="m.id" :class="{ na: m.native }")
-            input(type="radio" name="unlock" :value="m.id" v-model="lock.method" :disabled="m.native")
+          label.radio(v-for="m in methods" :key="m.id" :class="{ na: m.off }")
+            input(type="radio" name="unlock" :value="m.id" :checked="lock.method === m.id" :disabled="m.off || checking" @change="choose(m, $event)")
             span.t
               span {{ m.label }}
               span.muted.small {{ m.hint }}
@@ -36,14 +36,15 @@
       button.btn.secondary.block(type="button" @click="lock.lockNow()")
         AppIcon(name="lock" :size="18")
         | Lock now
-      p.foot Your PIN is stored only as a SHA-256 hash on this device. Face ID and fingerprint unlock aren’t available in a web app, so Chapterly unlocks with the PIN.
+      p.foot(v-if="msg" role="status") {{ msg }}
+      p.foot Your PIN is stored only as a SHA-256 hash on this device. {{ lock.bio.native ? 'Fingerprints and faces stay with Android: Chapterly only learns whether the check passed. Your PIN always works as a fallback.' : 'Fingerprint and face unlock need the Android app; in a browser Chapterly unlocks with the PIN.' }}
 
   LockScreen(v-if="setup" mode="setup" @done="onPin" @cancel="cancelSetup")
   button.cancel-setup(v-if="setup" type="button" @click="cancelSetup") Cancel
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useLock } from '@/stores/lock'
 import AppIcon from '@/components/AppIcon.vue'
 import BackLink from '@/components/BackLink.vue'
@@ -54,11 +55,36 @@ const lock = useLock()
 const setup = ref(false)
 let enableAfterSetup = false
 
-const methods = [
-  { id: 'bioDevice', label: 'Biometrics, then device passcode', hint: 'Native app only', native: true },
-  { id: 'bioPin', label: 'Biometrics, then Chapterly PIN', hint: 'Native app only', native: true },
+const checking = ref(false)
+const msg = ref('')
+// Biometric methods: only in the Android app, and only once a fingerprint or face is enrolled.
+const bioHint = (ready) => {
+  if (!lock.bio.native) return 'Android app only'
+  if (!lock.bio.available) return 'Set up a fingerprint or face unlock in Android settings first'
+  return ready
+}
+const methods = computed(() => [
+  { id: 'bioDevice', label: 'Fingerprint or face, then phone screen lock', hint: bioHint('Falls back to your phone’s PIN, pattern or password'), off: !lock.bio.available },
+  { id: 'bioPin', label: 'Fingerprint or face, then Chapterly PIN', hint: bioHint('Falls back to your Chapterly PIN'), off: !lock.bio.available },
   { id: 'pin', label: 'Chapterly PIN only', hint: 'A separate 4-digit PIN just for Chapterly' }
-]
+])
+lock.refreshBiometrics()
+
+/** Switching to a biometric method asks for it once, so it's known to work before it's needed. */
+async function choose(m, e) {
+  msg.value = ''
+  if (m.id === 'pin') { lock.method = 'pin'; return }
+  checking.value = true
+  const ok = await lock.verifyBiometrics(m.id)
+  checking.value = false
+  if (ok) lock.method = m.id
+  else {
+    e.target.checked = false // put the radio back on the method still in use
+    const cur = document.querySelector(`input[name="unlock"][value="${lock.method}"]`)
+    if (cur) cur.checked = true
+    msg.value = 'Fingerprint / face check didn’t complete, so the unlock method wasn’t changed.'
+  }
+}
 const delays = [
   { id: 'now', label: 'Immediately' }, { id: '1m', label: 'After 1 min' }, { id: '5m', label: 'After 5 min' },
   { id: '15m', label: 'After 15 min' }, { id: '1h', label: 'After 1 hour' }
@@ -70,7 +96,7 @@ function setEnabled(on) {
 }
 async function onPin(pin) {
   await lock.setPin(pin)
-  lock.method = 'pin'
+  if (lock.method !== 'bioDevice' && lock.method !== 'bioPin') lock.method = 'pin'
   if (enableAfterSetup) lock.enabled = true
   enableAfterSetup = false
   setup.value = false

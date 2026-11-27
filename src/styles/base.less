@@ -147,9 +147,10 @@ button, input, select { font: inherit; color: inherit; }
   > * + * { border-top: 1px solid var(--line); }
 }
 .row-link {
+  .reset-button(); // first: it zeroes padding, which the row's own padding below replaces
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 14px 16px; min-height: 52px; text-decoration: none; color: var(--text);
-  .reset-button(); width: 100%; text-align: left;
+  width: 100%; text-align: left;
   .value { color: var(--muted); font-size: 14px; }
 }
 .empty {

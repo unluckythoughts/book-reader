@@ -11,6 +11,7 @@
   .pad
     button(v-for="k in keys" :key="k.id" type="button" :class="k.kind" :aria-label="k.aria" :disabled="k.kind === 'blank'" @click="press(k)")
       AppIcon(v-if="k.kind === 'del'" name="backspace" :size="26")
+      AppIcon(v-else-if="k.kind === 'bio'" name="fingerprint" :size="30")
       template(v-else) {{ k.label }}
 </template>
 
@@ -30,10 +31,18 @@ const attempts = ref(0)
 const firstPin = ref('')
 
 const title = computed(() => props.mode === 'setup' ? (firstPin.value ? 'Confirm your PIN' : 'Create a PIN') : 'Enter your PIN')
-const subtitle = computed(() => props.mode === 'setup' ? 'A 4-digit PIN just for Chapterly' : 'Chapterly is locked')
+const bioOn = computed(() => props.mode === 'unlock' && lock.bioReady)
+const subtitle = computed(() => {
+  if (props.mode === 'setup') return 'A 4-digit PIN just for Chapterly'
+  return bioOn.value ? 'Use your fingerprint or face, or enter your PIN' : 'Chapterly is locked'
+})
 
-const keys = [...'123456789'].map((d) => ({ id: d, label: d, kind: 'digit', aria: d }))
-  .concat([{ id: 'b', kind: 'blank', label: '' }, { id: '0', label: '0', kind: 'digit', aria: '0' }, { id: 'del', kind: 'del', aria: 'Delete' }])
+// Bottom-left key: fingerprint / face unlock when that's the chosen method, else empty.
+const keys = computed(() => [...'123456789'].map((d) => ({ id: d, label: d, kind: 'digit', aria: d }))
+  .concat([
+    bioOn.value ? { id: 'bio', kind: 'bio', aria: 'Unlock with fingerprint or face' } : { id: 'b', kind: 'blank', label: '' },
+    { id: '0', label: '0', kind: 'digit', aria: '0' }, { id: 'del', kind: 'del', aria: 'Delete' }
+  ]))
 
 async function complete() {
   const pin = entered.value
@@ -53,6 +62,7 @@ async function complete() {
 }
 
 function press(k) {
+  if (k.kind === 'bio') { lock.unlockWithBiometrics(); return }
   if (attempts.value >= 5) return
   if (k.kind === 'del') { entered.value = entered.value.slice(0, -1); return }
   if (k.kind !== 'digit' || entered.value.length >= 4) return
@@ -66,7 +76,11 @@ function onKey(e) {
   else if (e.key === 'Backspace') press({ kind: 'del' })
   else if (e.key === 'Escape' && props.mode === 'setup') emit('cancel')
 }
-onMounted(() => window.addEventListener('keydown', onKey))
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  // Ask for a fingerprint / face straight away; cancelling leaves the PIN pad.
+  if (props.mode === 'unlock') lock.unlockWithBiometrics()
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
@@ -95,6 +109,7 @@ p { margin: 0; color: var(--muted); font-size: 14px; }
     width: 76px; height: 76px; border-radius: 38px; font-size: 28px; font-weight: 500;
     display: flex; align-items: center; justify-content: center;
     &.digit { background: var(--chip); }
+    &.bio { color: var(--accent); }
     &.blank { visibility: hidden; }
     &:active { filter: brightness(.9); }
   }

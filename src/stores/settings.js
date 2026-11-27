@@ -6,7 +6,7 @@ import { persist } from './persist'
 export const DEFAULT_SETTINGS = {
   theme: 'system',
   reader: { theme: 'light', fontSize: 18, lineHeight: 1.6, font: 'literata', margin: 'normal', align: 'left' },
-  tts: { voiceURI: null, rate: 1, pitch: 1, voiceAllLanguages: false, highlight: 'indigo', minChars: 200, breakAtParagraph: true, background: true, followAlong: true, sleepTimer: 'endOfChapter' },
+  tts: { voiceURI: null, rate: 1, pitch: 1, voiceAllLanguages: false, highlight: 'indigo', minChars: 200, breakAtParagraph: true, background: true, followAlong: true, sleepTimer: 'endOfChapter', collapsed: false },
   keepAwake: true,
   volumeKeysScroll: false,
   autoNext: true,

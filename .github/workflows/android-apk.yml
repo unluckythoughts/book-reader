@@ -55,6 +55,8 @@ jobs:
       # Android's own TTS engine through this plugin (it also declares the TTS service query).
       # Saved to package.json in this throwaway checkout only: `cap add` finds plugins there.
       # @capacitor/app: lets the web app handle the back button (see src/services/backNav.js).
+      # @capgo/capacitor-native-biometric: fingerprint / face unlock for the app lock
+      # (see src/services/biometrics.js).
       - name: Install Capacitor and plugins (CI only, not committed)
         run: |
           npm install \
@@ -62,6 +64,7 @@ jobs:
             @capacitor/cli@${CAPACITOR_VERSION} \
             @capacitor/android@${CAPACITOR_VERSION} \
             @capacitor/app@${CAPACITOR_VERSION} \
+            @capgo/capacitor-native-biometric@${CAPACITOR_VERSION} \
             @capacitor-community/text-to-speech@${CAPACITOR_VERSION}
 
       - name: Write Capacitor config
@@ -83,6 +86,14 @@ jobs:
       # PNGs in assets/ (icon-only, plus icon-foreground/-background for the adaptive icon).
       - name: Generate app icons
         run: npx --yes @capacitor/assets@3 generate --android
+
+      # BiometricPrompt needs USE_BIOMETRIC (androidx.biometric usually merges it in; declared here
+      # so the app lock never depends on that).
+      - name: Add biometric permission
+        run: |
+          f=android/app/src/main/AndroidManifest.xml
+          grep -q USE_BIOMETRIC "$f" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n</manifest>#' "$f"
+          grep -n USE_BIOMETRIC "$f"
 
       - name: Build debug APK
         working-directory: android

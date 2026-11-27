@@ -66,32 +66,44 @@
     button.link-btn(type="button" @click="resetText") Reset to default
 
   //- ---------- Read aloud sheet ----------
-  section.sheet.tts(v-if="sheet === 'tts'" aria-label="Read aloud")
-    .grab
+  //- Collapsed: one row with the title and prev / play / next. Expanded adds speed and voice.
+  //- Tap the handle or the title, or swipe the handle, to switch.
+  section.sheet.tts(v-if="sheet === 'tts'" ref="ttsSheet" aria-label="Read aloud" :class="{ mini: tts.collapsed }")
+    button.grab(type="button" :aria-label="tts.collapsed ? 'Expand read aloud' : 'Collapse read aloud'" :aria-expanded="String(!tts.collapsed)" @click="tts.collapsed = !tts.collapsed" @touchstart.passive="grabStart" @touchend="grabEnd")
+    .tts-bar: div(:style="{ width: ttsPct + '%' }")
     .tts-head
-      .txt
+      button.txt(type="button" :aria-expanded="String(!tts.collapsed)" @click="tts.collapsed = !tts.collapsed")
         .l {{ ttsTitle }}
         .h {{ ttsStatus }}
+      .controls(v-if="tts.collapsed")
+        button.icon-btn(type="button" aria-label="Previous part" @click="step(-1)")
+          AppIcon(name="prev" :size="20")
+        button.play(type="button" :aria-label="playing ? 'Pause' : 'Play'" @click="togglePlay")
+          AppIcon(:name="playing ? 'pause' : 'play'" :size="20" :filled="!playing" :stroke="playing ? 2.4 : 1.8")
+        button.icon-btn(type="button" aria-label="Next part" @click="step(1)")
+          AppIcon(name="next" :size="20")
+      button.icon-btn(v-else type="button" aria-label="Collapse read aloud" @click="tts.collapsed = true")
+        AppIcon(name="chevronDown")
       button.icon-btn(type="button" aria-label="Close read aloud" @click="closeTts")
-        AppIcon(name="close")
-    .tts-bar: div(:style="{ width: ttsPct + '%' }")
-    .controls
-      button.icon-btn(type="button" aria-label="Previous part" @click="step(-1)")
-        AppIcon(name="prev" :size="24")
-      button.play(type="button" :aria-label="playing ? 'Pause' : 'Play'" @click="togglePlay")
-        AppIcon(:name="playing ? 'pause' : 'play'" :size="28" :filled="!playing" :stroke="playing ? 2.4 : 1.8")
-      button.icon-btn(type="button" aria-label="Next part" @click="step(1)")
-        AppIcon(name="next" :size="24")
-    .row
+        AppIcon(name="close" :size="20")
+    template(v-if="!tts.collapsed")
+      .controls
+        button.icon-btn(type="button" aria-label="Previous part" @click="step(-1)")
+          AppIcon(name="prev" :size="22")
+        button.play(type="button" :aria-label="playing ? 'Pause' : 'Play'" @click="togglePlay")
+          AppIcon(:name="playing ? 'pause' : 'play'" :size="24" :filled="!playing" :stroke="playing ? 2.4 : 1.8")
+        button.icon-btn(type="button" aria-label="Next part" @click="step(1)")
+          AppIcon(name="next" :size="22")
+      .row
       span.lbl Speed
       SegmentedControl(v-model="tts.rate" :options="[0.75, 1, 1.25, 1.5, 2].map((v) => ({ value: v, label: v + '×' }))" label="Speed")
-    button.link-btn.voice-toggle(type="button" :aria-expanded="String(showVoice)" @click="showVoice = !showVoice") {{ showVoice ? 'Hide voice options' : 'Voice & pitch' }}
-    VoicePicker(v-if="showVoice" :tts="tts" id="reader-voice")
+      button.link-btn.voice-toggle(type="button" :aria-expanded="String(showVoice)" @click="showVoice = !showVoice") {{ showVoice ? 'Hide voice options' : 'Voice & pitch' }}
+      VoicePicker(v-if="showVoice" :tts="tts" id="reader-voice")
+      p.hint(v-if="!ttsSupported()") This browser has no speech engine — highlighting runs at reading pace.
+      p.hint(v-else) Tap any sentence to read from its part.
     .tts-error(v-if="ttsError" role="alert")
       p {{ ttsError }}
       button.link-btn(v-if="isAndroidApp" type="button" @click="openTtsInstall") Install voice data
-    p.hint(v-if="!ttsSupported()") This browser has no speech engine — highlighting runs at reading pace.
-    p.hint(v-else) Tap any sentence to read from its part.
 </template>
 
 <script setup>
@@ -148,7 +160,7 @@ const contentStyle = computed(() => ({
   fontSize: rs.fontSize + 'px',
   lineHeight: rs.lineHeight,
   textAlign: rs.align,
-  padding: `8px ${{ narrow: 16, normal: 24, wide: 40 }[rs.margin]}px ${sheet.value === 'tts' ? 300 : 80}px`
+  padding: `8px ${{ narrow: 16, normal: 24, wide: 40 }[rs.margin]}px ${sheet.value === 'tts' ? ttsSheetH.value + 24 : 80}px`
 }))
 function resetText() { Object.assign(rs, { ...DEFAULT_SETTINGS.reader, theme: rs.theme }) }
 
@@ -275,9 +287,32 @@ let session = 0
 let listenStart = 0
 const ttsError = ref('')
 const showVoice = ref(false)
-// Android back: close an open sheet before leaving the reader.
+// Read-aloud sheet height, so the chapter text can scroll clear of it.
+const ttsSheet = ref(null)
+const ttsSheetH = ref(0)
+let ttsRo = null
+watch(ttsSheet, (el) => {
+  ttsRo?.disconnect()
+  ttsSheetH.value = el ? el.offsetHeight : 0
+  if (el && typeof ResizeObserver !== 'undefined') (ttsRo = new ResizeObserver(() => { ttsSheetH.value = el.offsetHeight })).observe(el)
+})
+onBeforeUnmount(() => ttsRo?.disconnect())
+// Swipe the handle: down collapses, up expands.
+let grabY = null
+function grabStart(e) { grabY = e.touches[0].clientY }
+function grabEnd(e) {
+  if (grabY == null) return
+  const dy = e.changedTouches[0].clientY - grabY
+  grabY = null
+  if (Math.abs(dy) < 24) return // a tap: the click handler toggles
+  e.preventDefault()
+  tts.collapsed = dy > 0
+}
+
+// Android back: collapse, then close an open sheet before leaving the reader.
 const offBack = addBackHandler(() => {
   if (sheet.value === 'none') return false
+  if (sheet.value === 'tts' && !tts.collapsed) { tts.collapsed = true; return true }
   if (sheet.value === 'tts') closeTts(); else sheet.value = 'none'
   return true
 })
@@ -522,6 +557,8 @@ span.tap { cursor: pointer; }
   padding: 8px 20px 20px;
   display: flex; flex-direction: column; gap: 14px;
   .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--r-line); align-self: center; margin-bottom: 4px; }
+  button.grab { .reset-button(); width: 64px; height: 20px; margin: -6px 0 -4px; display: flex; align-items: center; justify-content: center; background: transparent;
+    &::before { content: ''; width: 40px; height: 4px; border-radius: 2px; background: var(--r-line); } }
   .row { display: flex; align-items: center; gap: 12px; .lbl { width: 92px; flex: none; font-size: 13px; color: var(--r-muted); } :deep(.segmented) { flex: 1; border-color: var(--r-line); button[aria-pressed="true"] { background: var(--r-text); color: var(--r-bg); } } }
   .link-btn { color: var(--r-accent); align-self: center; }
 }
@@ -540,17 +577,24 @@ span.tap { cursor: pointer; }
 .switch { .reset-button(); flex: none; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: var(--r-line); display: flex;
   span { width: 24px; height: 24px; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
   &[aria-checked="true"] { background: var(--r-accent); justify-content: flex-end; } }
-.tts-head { display: flex; align-items: center; gap: 8px; .txt { flex: 1; min-width: 0; } .l { font-weight: 600; font-size: 15px; } .h { font-size: 12px; color: var(--r-muted); margin-top: 2px; } }
+.tts-head { display: flex; align-items: center; gap: 4px;
+  .txt { .reset-button(); flex: 1; min-width: 0; text-align: left; padding: 4px 0; }
+  .l { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h { font-size: 12px; color: var(--r-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 .tts-bar { height: 4px; border-radius: 2px; background: var(--r-line); overflow: hidden; div { height: 100%; background: var(--r-accent); } }
-.controls { display: flex; align-items: center; justify-content: center; gap: 28px;
-  .play { .reset-button(); width: 64px; height: 64px; border-radius: 32px; background: var(--r-accent); color: var(--r-on-accent); display: flex; align-items: center; justify-content: center; } }
+.controls { display: flex; align-items: center; justify-content: center; gap: 24px;
+  .play { .reset-button(); width: 52px; height: 52px; border-radius: 26px; background: var(--r-accent); color: var(--r-on-accent); display: flex; align-items: center; justify-content: center; } }
+.tts-head .controls { gap: 2px; flex: none;
+  .play { width: 40px; height: 40px; border-radius: 20px; margin: 0 2px; } }
 .hint { margin: 0; font-size: 12px; color: var(--r-muted); text-align: center; }
 .sheet.tts {
   // The voice picker uses the app's colour tokens: map them to the reader theme here.
   --surface: var(--r-chip); --text: var(--r-text); --line: var(--r-line); --muted: var(--r-muted);
   --accent: var(--r-accent); --bg: var(--r-bg); --chip: var(--r-chip);
-  max-height: 85%; overflow-y: auto;
-  .voice-toggle { align-self: center; min-height: 36px; font-size: 13px; }
+  max-height: 85%; overflow-y: auto; gap: 10px; padding: 8px 16px 14px;
+  .voice-toggle { align-self: center; min-height: 32px; font-size: 13px; }
+  .row .lbl { width: auto; }
+  &.mini { gap: 6px; padding-bottom: 8px; }
 }
 .tts-error { text-align: center; font-size: 13px; color: #B3261E; p { margin: 0 0 4px; } .link-btn { color: var(--r-accent); min-height: 36px; } }
 </style>

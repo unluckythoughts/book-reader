@@ -369,7 +369,7 @@ interface AppSettings {
 ```ts
 interface AppLock {
   enabled: boolean;
-  method: 'bioDevice' | 'bioPin' | 'pin'; // web build supports 'pin' only
+  method: 'bioDevice' | 'bioPin' | 'pin'; // bio* = fingerprint/face (Android app, @capgo/capacitor-native-biometric); web: 'pin' only
   pinHash: string | null;    // SHA-256 hex of the 4-digit PIN
   delay: 'now' | '1m' | '5m' | '15m' | '1h';
   hideInSwitcher: boolean;   // blur cover / block screenshots
