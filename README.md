@@ -76,8 +76,13 @@ Text that goes 1,000 characters without a ". " is cut at a word boundary.
 While it plays:
 
 - the chunk being spoken is highlighted and the page scrolls to keep it in view;
-- the next chapter loads automatically;
-- media keys and the lock-screen player work through the Media Session API.
+- the next chapter loads automatically and reading carries on into it (unless the sleep timer
+  is set to *End of chapter*);
+- the lock-screen / notification player and headset buttons control it: the Media Session API
+  in browsers, the `@jofr/capacitor-media-session` plugin in the Android app (which also runs a
+  foreground service so reading continues with the screen off);
+- it keeps going after you leave the reader: a small player appears at the bottom of the other
+  screens, and tapping it returns to the spoken sentence.
 
 To start from a particular sentence, open the read-aloud sheet and tap the sentence.
 

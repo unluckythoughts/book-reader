@@ -6,7 +6,7 @@ import { persist } from './persist'
 export const DEFAULT_SETTINGS = {
   theme: 'system',
   reader: { theme: 'light', fontSize: 18, lineHeight: 1.6, font: 'literata', margin: 'normal', align: 'left' },
-  tts: { voiceURI: null, rate: 1, pitch: 1, voiceAllLanguages: false, highlight: 'indigo', minChars: 200, breakAtParagraph: true, background: true, followAlong: true, sleepTimer: 'endOfChapter', collapsed: false },
+  tts: { voiceURI: null, rate: 1, pitch: 1, voiceAllLanguages: false, highlight: 'indigo', minChars: 200, breakAtParagraph: true, background: true, followAlong: true, sleepTimer: 'off', collapsed: false },
   keepAwake: true,
   volumeKeysScroll: false,
   autoNext: true,
@@ -29,7 +29,7 @@ export const READER_FONTS = {
   atkinson: ['Atkinson', '"Atkinson Hyperlegible", system-ui, sans-serif']
 }
 
-const SETTINGS_VERSION = 2
+const SETTINGS_VERSION = 3
 
 function merge(def, val) {
   const out = { ...def, ...(val || {}) }
@@ -38,6 +38,9 @@ function merge(def, val) {
   // Settings saved before version 2 had paragraph breaks switched off automatically, not by
   // the user: turn them back on once. After that the user's choice is kept.
   if (val && !(val.version >= SETTINGS_VERSION)) out.tts.breakAtParagraph = true
+  // Before version 3 the sleep timer defaulted to "End of chapter", so read aloud stopped at
+  // every chapter end. It's off by default now: switch it off once for older settings.
+  if (val && !(val.version >= 3) && out.tts.sleepTimer === 'endOfChapter') out.tts.sleepTimer = 'off'
   out.version = SETTINGS_VERSION
   // Older versions stored a maximum chunk size instead of a minimum.
   delete out.tts.maxChars

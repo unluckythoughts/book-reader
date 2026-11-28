@@ -1,6 +1,7 @@
 <template lang="pug">
 .app(:class="themeClass")
   router-view
+  NowPlaying
   LockScreen(v-if="lock.locked")
   .privacy-cover(v-else-if="lock.obscured")
     AppIcon(name="book" :size="56")
@@ -12,6 +13,7 @@ import { useSettings } from '@/stores/settings'
 import { useLock } from '@/stores/lock'
 import LockScreen from '@/components/LockScreen.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import NowPlaying from '@/components/NowPlaying.vue'
 import { setBarsDark } from '@/services/systemBars'
 import { useCatalog } from '@/stores/catalog'
 
@@ -33,6 +35,10 @@ watchEffect(() => {
   // Keep everything clear of the status bar, notch and gesture bar.
   padding: var(--sat) var(--sar) var(--sab) var(--sal);
   background: var(--chrome-bg, var(--bg));
+  display: flex;
+  flex-direction: column;
+  // The page fills the space; the now-playing bar (when shown) sits below it.
+  > :first-child { flex: 1; min-height: 0; }
 }
 .privacy-cover {
   position: fixed; inset: 0; z-index: 90;

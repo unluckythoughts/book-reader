@@ -5,15 +5,18 @@ import { isDemoChapterId } from '@/services/purgeDemo'
 import { applyRules } from '@/services/textRules'
 import { persist } from './persist'
 
-const STARTER_RULES = [
-  { id: 'r1', label: 'Site watermark', action: 'hide', type: 'regex', find: 'Read the latest chapters at \\S+' },
-  { id: 'r2', label: 'Translator notes', action: 'hide', type: 'regex', find: '\\(TL:[^)]*\\)' },
-  { id: 'r3', label: 'Long dot runs', action: 'replace', type: 'regex', find: '\\.{4,}', repl: '…', enabled: false }
-].map((r, i) => ({ scope: 'all', repl: '', caseSensitive: false, wholeWord: false, enabled: true, hits: 0, order: i, ...r }))
+// Earlier versions added these starter rules to every new install. They're no longer added, and
+// are removed once from existing installs (rules the user created have random ids).
+const OLD_STARTER_IDS = ['r1', 'r2', 'r3']
 
 export const useRules = defineStore('rules', () => {
-  // Starter rules for common site clutter; novel rules left over from demo novels are dropped.
-  const rules = ref(load('rules', STARTER_RULES).filter((r) => !(r.scope === 'novel' && isDemoChapterId(r.novelId))))
+  // No rules by default; novel rules left over from demo novels are dropped.
+  let saved = load('rules', []).filter((r) => !(r.scope === 'novel' && isDemoChapterId(r.novelId)))
+  if (!load('rulesStartersRemoved', false)) {
+    saved = saved.filter((r) => !OLD_STARTER_IDS.includes(r.id))
+    save('rulesStartersRemoved', true)
+  }
+  const rules = ref(saved)
   save('rules', rules.value)
   persist('rules', rules)
 

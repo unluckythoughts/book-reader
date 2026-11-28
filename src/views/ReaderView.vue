@@ -107,16 +107,17 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
 import { useLibrary } from '@/stores/library'
 import { useSettings, READER_FONTS, HIGHLIGHTS, DEFAULT_SETTINGS } from '@/stores/settings'
 import { useRules } from '@/stores/rules'
 import { useHistory } from '@/stores/history'
 import { useConnectivity } from '@/stores/connectivity'
-import { useLock } from '@/stores/lock'
+import { useReading } from '@/stores/reading'
 import { OfflineError } from '@/services/scraper'
-import { splitSentences, buildChunks, speak, cancelSpeech, ttsSupported, openTtsInstall } from '@/services/tts'
+import { ttsSupported, openTtsInstall } from '@/services/tts'
 import AppIcon from '@/components/AppIcon.vue'
 import BackLink from '@/components/BackLink.vue'
 import { addBackHandler } from '@/services/backNav'
@@ -131,7 +132,11 @@ const settings = useSettings()
 const rules = useRules()
 const history = useHistory()
 const net = useConnectivity()
-const lock = useLock()
+// The loaded chapters and the read-aloud player live in a store, so read aloud keeps going
+// after the reader closes (see src/stores/reading.js).
+const reading = useReading()
+const { loaded, loadingNext, blocked, nextError, rulesOn, nextChapter, atEnd, playing, curChunk, ttsError, chunks, chunkOfSentence, chunkChapter, ttsStatus, ttsPct } = storeToRefs(reading)
+const { loadNext, retryNext, toggleRules } = reading
 
 const rs = settings.reader
 const tts = settings.tts
@@ -165,75 +170,8 @@ const contentStyle = computed(() => ({
 function resetText() { Object.assign(rs, { ...DEFAULT_SETTINGS.reader, theme: rs.theme }) }
 
 // ---------- chapters ----------
-const loaded = ref([])         // [{ id, num, title, paras: [[{id, text}]] }]
-const raw = new Map()          // chapterId → original paragraphs
-const sentences = ref([])      // flat [{ id, chapterId, paraIndex, text }]
-const loadingNext = ref(false)
-const blocked = ref(false)
 const startError = ref('')
-const rulesOn = ref(true)
 const activeRules = computed(() => rules.forNovel(props.novelId).filter((r) => r.enabled).length)
-
-const nextChapter = computed(() => {
-  const last = loaded.value[loaded.value.length - 1]
-  if (!last) return null
-  return allChapters.value.find((c) => c.num === last.num + 1) || null
-})
-const atEnd = computed(() => !nextChapter.value && listEnded.value)
-
-function rebuild() {
-  let id = 0
-  const flat = []
-  loaded.value = loaded.value.map((ch) => {
-    const paras = rules.apply(raw.get(ch.id) || [], props.novelId, { enabled: rulesOn.value })
-      .map((p, pi) => splitSentences(p).map((text) => {
-        const s = { id: id++, chapterId: ch.id, paraIndex: pi, text }
-        flat.push(s)
-        return s
-      }))
-    return { ...ch, paras }
-  })
-  sentences.value = flat
-}
-
-async function appendChapter(chapter, { countHits = true } = {}) {
-  const content = await lib.getChapterContent(chapter.id)
-  raw.set(chapter.id, content.paragraphs)
-  if (countHits) rules.apply(content.paragraphs, props.novelId, { enabled: rulesOn.value, countHits: true })
-  loaded.value.push({ id: chapter.id, num: chapter.num, title: content.title || chapter.title, paras: [] })
-  rebuild()
-}
-
-const listEnded = ref(false)
-const nextError = ref('')   // set when loading the next chapter failed; auto-loading stops until Retry
-async function loadNext({ manual = false } = {}) {
-  if (loadingNext.value || !loaded.value.length) return false
-  if (nextError.value && !manual) return false
-  nextError.value = ''
-  if (!nextChapter.value && listEnded.value) return false
-  loadingNext.value = true
-  blocked.value = false
-  let next = nextChapter.value
-  try {
-    // The site's chapter list may be partial: follow the last chapter's "next" link.
-    if (!next) {
-      next = await lib.discoverNext(props.novelId)
-      if (!next) { listEnded.value = true; return false }
-    }
-    await appendChapter(next)
-    return true
-  } catch (e) {
-    if (e instanceof OfflineError || !net.online) blocked.value = true
-    else nextError.value = `Couldn’t load ${next ? 'chapter ' + next.num : 'the next chapter'}: ${e.message}`
-    return false
-  } finally {
-    loadingNext.value = false
-  }
-}
-async function retryNext() { await net.retry(); if (net.online) loadNext({ manual: true }) }
-
-function toggleRules() { rulesOn.value = !rulesOn.value; rebuild() }
-watch(() => rules.rules, rebuild, { deep: true })
 
 // ---------- scrolling + progress ----------
 const scroller = ref(null)
@@ -278,14 +216,7 @@ const minuteTimer = setInterval(() => {
 }, 60e3)
 
 // ---------- read aloud ----------
-// The loaded text is split into chunks first (Settings → Read aloud rules). Everything below
-// works on chunks: what is spoken, the highlight, prev/next, tap-to-play and the status line.
 const sheet = ref('none')
-const playing = ref(false)
-const curChunk = ref(-1)
-let session = 0
-let listenStart = 0
-const ttsError = ref('')
 const showVoice = ref(false)
 // Read-aloud sheet height, so the chapter text can scroll clear of it.
 const ttsSheet = ref(null)
@@ -319,21 +250,13 @@ const offBack = addBackHandler(() => {
 onBeforeUnmount(offBack)
 const isAndroidApp = !!window.Capacitor?.isNativePlatform?.()
 
-const chunks = computed(() => buildChunks(sentences.value, { minChars: tts.minChars, breakAtParagraph: tts.breakAtParagraph }))
-const chunkOfSentence = computed(() => {
-  const m = new Map()
-  chunks.value.forEach((c, i) => c.sentenceIds.forEach((id) => { if (!m.has(id)) m.set(id, i) }))
-  return m
-})
 const hlSet = computed(() => new Set(chunks.value[curChunk.value]?.sentenceIds || []))
-// Rules toggled or chunk settings changed: positions no longer line up, so start over.
-watch(() => [tts.minChars, tts.breakAtParagraph, rulesOn.value], () => { stop(); curChunk.value = -1 })
 
 function toggleSheet(name) {
-  if (sheet.value === 'tts' && name !== 'tts') stop()
+  if (sheet.value === 'tts' && name !== 'tts') reading.stop()
   sheet.value = sheet.value === name ? 'none' : name
 }
-function closeTts() { stop(); sheet.value = 'none'; curChunk.value = -1 }
+function closeTts() { reading.close(); sheet.value = 'none' }
 
 function firstVisibleChunk() {
   const el = scroller.value
@@ -344,119 +267,31 @@ function firstVisibleChunk() {
   return 0
 }
 
-function scrollToChunk(i) {
+function scrollToChunk(i, behavior = 'smooth') {
   const el = scroller.value
   const id = chunks.value[i]?.sentenceIds[0]
   const node = id != null && el?.querySelector(`[data-s="${id}"]`)
   if (!node) return
-  el.scrollTo({ top: Math.max(0, node.offsetTop - el.clientHeight * 0.3), behavior: 'smooth' })
+  el.scrollTo({ top: Math.max(0, node.offsetTop - el.clientHeight * 0.3), behavior })
 }
+// Keep the spoken part in view (always when stepping while paused).
+watch(curChunk, (i) => { if (i >= 0 && (tts.followAlong || !playing.value)) nextTick(() => scrollToChunk(i)) })
 
-async function playFrom(start) {
-  const my = ++session
-  ttsError.value = ''
-  playing.value = true
-  listenStart = Date.now()
-  let i = start
-  const startChapter = chunks.value[i]?.chapterId
-  while (playing.value && my === session) {
-    if (i >= chunks.value.length) {
-      // End of loaded text: pull in the next chapter, or stop.
-      if (tts.sleepTimer === 'endOfChapter') break
-      if (!(await loadNext()) || i >= chunks.value.length) break
-    }
-    const chunk = chunks.value[i]
-    if (tts.sleepTimer === 'endOfChapter' && startChapter && chunk.chapterId !== startChapter) break
-    curChunk.value = i
-    if (tts.followAlong) scrollToChunk(i)
-    setMediaSession()
-    // Preload the next chapter when close to the end.
-    if (chunks.value.length - i < 4) loadNext()
-    try {
-      await speak(chunk.text, { rate: tts.rate, pitch: tts.pitch, voiceURI: tts.voiceURI })
-    } catch (e) {
-      if (my === session && e?.message !== 'cancel') ttsError.value = `Couldn’t read aloud: ${e?.message || e?.error || 'the speech engine failed'}`
-      break
-    }
-    if (my !== session) return
-    const after = chunks.value[i + 1]
-    if (!after || after.chapterId !== chunk.chapterId) history.log({ novelId: props.novelId, chapterId: chunk.chapterId, mode: 'listened', pct: 100, finished: true })
-    i++
-  }
-  if (my === session) stop()
-}
-
-function stop() {
-  session++
-  if (playing.value && listenStart) {
-    const mins = Math.round((Date.now() - listenStart) / 60e3)
-    const c = chunks.value[curChunk.value]
-    if (c && mins > 0) history.log({ novelId: props.novelId, chapterId: c.chapterId, mode: 'listened', pct: pct.value, addMinutes: mins })
-  }
-  playing.value = false
-  listenStart = 0
-  cancelSpeech()
-}
-
-function togglePlay() {
-  if (playing.value) stop()
-  else playFrom(curChunk.value >= 0 ? curChunk.value : firstVisibleChunk())
-}
-function step(d) {
-  if (!chunks.value.length) return
-  const from = curChunk.value < 0 ? firstVisibleChunk() : curChunk.value
-  const target = Math.max(0, Math.min(chunks.value.length - 1, from + d))
-  const was = playing.value
-  stop()
-  curChunk.value = target
-  scrollToChunk(target)
-  if (was) playFrom(target)
-}
+function togglePlay() { reading.togglePlay(firstVisibleChunk()) }
+function step(d) { reading.step(d, firstVisibleChunk()) }
 function onTextClick(e) {
   if (sheet.value !== 'tts') return
   const s = e.target.closest?.('[data-s]')
   const i = s && chunkOfSentence.value.get(+s.dataset.s)
   if (i == null) return
-  stop()
-  playFrom(i)
+  reading.stop()
+  reading.playFrom(i)
 }
-// Restart the current chunk when the speed, pitch or voice changes mid-speech.
-watch(() => [tts.rate, tts.pitch, tts.voiceURI], () => { if (playing.value) { const at = curChunk.value; stop(); playFrom(at) } })
 
 const ttsTitle = computed(() => {
-  const c = chunks.value[curChunk.value]
-  const ch = c ? loaded.value.find((x) => x.id === c.chapterId) : curChapter.value
+  const ch = chunkChapter.value || curChapter.value
   return ch ? `Chapter ${ch.num} · ${ch.title}` : ''
 })
-const ttsCounts = computed(() => {
-  const c = chunks.value[curChunk.value]
-  if (!c) return null
-  const inCh = chunks.value.filter((x) => x.chapterId === c.chapterId)
-  return { pos: inCh.indexOf(c) + 1, total: inCh.length }
-})
-const ttsStatus = computed(() => {
-  const c = ttsCounts.value
-  if (!c) return 'Ready · ' + (tts.voiceURI ? 'selected voice' : 'system voice')
-  return `${playing.value ? 'Reading aloud' : 'Paused'} · part ${c.pos} of ${c.total}`
-})
-const ttsPct = computed(() => (ttsCounts.value ? Math.round((ttsCounts.value.pos / ttsCounts.value.total) * 100) : 0))
-
-function setMediaSession() {
-  if (!('mediaSession' in navigator)) return
-  const showTitle = !lock.enabled || lock.showTitleOnLockScreen
-  navigator.mediaSession.metadata = new window.MediaMetadata({
-    title: showTitle ? ttsTitle.value : 'Reading aloud',
-    artist: showTitle ? novel.value?.title || '' : 'Chapterly',
-    album: 'Chapterly'
-  })
-  navigator.mediaSession.setActionHandler('play', () => !playing.value && togglePlay())
-  navigator.mediaSession.setActionHandler('pause', () => playing.value && togglePlay())
-  navigator.mediaSession.setActionHandler('previoustrack', () => step(-1))
-  navigator.mediaSession.setActionHandler('nexttrack', () => step(1))
-}
-
-// Pause speech when the page is hidden unless "keep reading in background" is on.
-function onVisibility() { if (document.hidden && playing.value && !tts.background) stop() }
 
 // ---------- wake lock ----------
 let wakeLock = null
@@ -468,22 +303,30 @@ function onVisibilityWake() { if (!document.hidden) requestWake() }
 
 // ---------- lifecycle ----------
 async function start() {
-  stop()
-  loaded.value = []
-  raw.clear()
-  sentences.value = []
-  blocked.value = false
-  listEnded.value = false
-  nextError.value = ''
   startError.value = ''
+  // Read aloud kept going after the reader closed: pick the same session back up.
+  const resume = reading.novelId === props.novelId && reading.active &&
+    (!props.chapterId || loaded.value.some((c) => c.id === props.chapterId))
+  if (resume) {
+    sheet.value = 'tts'
+    await nextTick()
+    const want = props.chapterId
+    if (!want || want === chunkChapter.value?.id) scrollToChunk(curChunk.value, 'auto')
+    else {
+      const a = scroller.value?.querySelector(`article[data-ch="${loaded.value.findIndex((c) => c.id === want)}"]`)
+      if (a) scroller.value.scrollTop = a.offsetTop
+    }
+    measure()
+    return
+  }
+  reading.open(props.novelId)
   await lib.loadNovel(props.novelId).catch(() => {})
   const chapter = (props.chapterId && lib.chapter(props.chapterId)) || lib.continueChapter(props.novelId)
   if (!chapter) { startError.value = 'No chapters yet.'; return }
   if (!props.chapterId) router.replace(`/read/${props.novelId}/${chapter.id}`)
   try {
-    await appendChapter(chapter)
+    if (!(await reading.appendChapter(chapter))) return
   } catch (e) {
-    loaded.value = []
     startError.value = e instanceof OfflineError ? `Chapter ${chapter.num} isn’t downloaded and you’re offline.` : `Couldn’t load chapter ${chapter.num}: ${e.message}`
     return
   }
@@ -497,17 +340,18 @@ async function start() {
 }
 
 onMounted(() => {
+  reading.viewOpen = true
   start()
   requestWake()
-  document.addEventListener('visibilitychange', onVisibility)
   document.addEventListener('visibilitychange', onVisibilityWake)
 })
 onBeforeUnmount(() => {
+  reading.viewOpen = false
+  // An open read-aloud session keeps going (or stays paused) after the reader closes.
+  if (!reading.active) reading.close()
   setChromeBg(null)
   setBarsDark(settings.isDark)
-  stop()
   clearInterval(minuteTimer)
-  document.removeEventListener('visibilitychange', onVisibility)
   document.removeEventListener('visibilitychange', onVisibilityWake)
   wakeLock?.release?.().catch(() => {})
 })

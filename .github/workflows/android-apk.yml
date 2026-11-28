@@ -57,15 +57,20 @@ jobs:
       # @capacitor/app: lets the web app handle the back button (see src/services/backNav.js).
       # @capgo/capacitor-native-biometric: fingerprint / face unlock for the app lock
       # (see src/services/biometrics.js).
+      # @jofr/capacitor-media-session: lock-screen / notification controls and headset buttons for
+      # read aloud, plus a foreground service that keeps it going in the background
+      # (see src/services/mediaSession.js). Its latest release declares Capacitor 6 as a peer,
+      # hence --legacy-peer-deps.
       - name: Install Capacitor and plugins (CI only, not committed)
         run: |
-          npm install \
+          npm install --legacy-peer-deps \
             @capacitor/core@${CAPACITOR_VERSION} \
             @capacitor/cli@${CAPACITOR_VERSION} \
             @capacitor/android@${CAPACITOR_VERSION} \
             @capacitor/app@${CAPACITOR_VERSION} \
             @capgo/capacitor-native-biometric@${CAPACITOR_VERSION} \
-            @capacitor-community/text-to-speech@${CAPACITOR_VERSION}
+            @capacitor-community/text-to-speech@${CAPACITOR_VERSION} \
+            @jofr/capacitor-media-session@4
 
       - name: Write Capacitor config
         run: |
@@ -94,6 +99,14 @@ jobs:
           f=android/app/src/main/AndroidManifest.xml
           grep -q USE_BIOMETRIC "$f" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n</manifest>#' "$f"
           grep -n USE_BIOMETRIC "$f"
+
+      # Android 14+ only starts the media plugin's foreground service (type mediaPlayback) with
+      # this permission; the plugin itself declares only FOREGROUND_SERVICE.
+      - name: Add media playback service permission
+        run: |
+          f=android/app/src/main/AndroidManifest.xml
+          grep -q FOREGROUND_SERVICE_MEDIA_PLAYBACK "$f" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n</manifest>#' "$f"
+          grep -n FOREGROUND_SERVICE_MEDIA_PLAYBACK "$f"
 
       - name: Build debug APK
         working-directory: android
