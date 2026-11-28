@@ -37,8 +37,10 @@ watchEffect(() => {
   background: var(--chrome-bg, var(--bg));
   display: flex;
   flex-direction: column;
-  // The page fills the space; the now-playing bar (when shown) sits below it.
-  > :first-child { flex: 1; min-height: 0; }
+  // The page fills the space; the now-playing bar (when shown) sits below it. width: 100% is
+  // needed because pages centre themselves with margin: 0 auto, and in a flex column auto side
+  // margins turn off stretching: the page would shrink to its content's width.
+  > :first-child { flex: 1; min-height: 0; width: 100%; }
 }
 .privacy-cover {
   position: fixed; inset: 0; z-index: 90;

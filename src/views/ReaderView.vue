@@ -320,7 +320,11 @@ async function start() {
     return
   }
   reading.open(props.novelId)
-  await lib.loadNovel(props.novelId).catch(() => {})
+  // Wait for the chapter list only when the chapter isn't known yet: a first load of a long list
+  // can take a while, and the chapter itself doesn't need it.
+  const known = props.chapterId && lib.chapter(props.chapterId)
+  const listLoad = lib.loadNovel(props.novelId).catch(() => {})
+  if (!known) await listLoad
   const chapter = (props.chapterId && lib.chapter(props.chapterId)) || lib.continueChapter(props.novelId)
   if (!chapter) { startError.value = 'No chapters yet.'; return }
   if (!props.chapterId) router.replace(`/read/${props.novelId}/${chapter.id}`)
