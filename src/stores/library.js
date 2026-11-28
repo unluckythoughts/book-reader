@@ -125,24 +125,58 @@ export const useLibrary = defineStore('library', () => {
   /** Make sure the novel's details and chapter list are loaded (and refreshed when online). */
   // Bump when fetchNovel parses details differently, so stored novels are fetched again once.
   const DETAILS_VERSION = 2
-  async function loadNovel(novelId, { refresh = false } = {}) {
+  // Loads in flight, by novel id: a second call joins the running one instead of fetching again.
+  const inFlight = new Map()
+  const loadingIds = ref(new Set())
+  const isLoading = (novelId) => loadingIds.value.has(novelId)
+  function loadNovel(novelId, { refresh = false } = {}) {
+    if (inFlight.has(novelId)) return inFlight.get(novelId)
     const n = novel(novelId)
-    if (!n) return
-    const s = source(n.sourceId)
-    if (chapters.value[novelId] && !refresh && (n.detailsVersion || 0) >= DETAILS_VERSION) return
-    if (!net.online) return
-    const d = await scraper.fetchNovel(s, n.url, proxy())
-    const prev = chaptersOf(novelId)
-    const known = new Set(prev.map((c) => c.url))
-    const list = d.chapters.map((c) => {
-      const old = prev.find((p) => p.url === c.url)
-      return old ? { ...old, num: c.num, title: c.title } : { id: `${novelId}:${c.num}`, novelId, num: c.num, title: c.title, url: c.url, isNew: prev.length > 0 && !known.has(c.url), downloaded: false, read: false, pct: 0 }
+    if (!n) return Promise.resolve()
+    // n.listPartial: an earlier load stopped part-way, so the stored list is incomplete.
+    if (chapters.value[novelId] && !refresh && !n.listPartial && (n.detailsVersion || 0) >= DETAILS_VERSION) return Promise.resolve()
+    if (!net.online) return Promise.resolve()
+    const p = fetchNovelInto(n).finally(() => {
+      inFlight.delete(novelId)
+      loadingIds.value.delete(novelId)
     })
-    chapters.value[novelId] = list
-    Object.assign(n, {
+    inFlight.set(novelId, p)
+    loadingIds.value.add(novelId)
+    return p
+  }
+  /**
+   * Fetch a novel's details and chapter list. Details are applied as soon as the first page
+   * arrives; on a first load (no stored list) chapters are shown page by page as they come in.
+   * A refresh keeps the stored list on screen and swaps in the new one when it's complete.
+   */
+  async function fetchNovelInto(n) {
+    const novelId = n.id
+    const prev = chaptersOf(novelId)
+    const stream = !prev.length || n.listPartial
+    const known = new Set(prev.map((c) => c.url))
+    const byUrl = new Map(prev.map((c) => [c.url, c]))
+    const toList = (chs) => chs.map((c) => {
+      const old = byUrl.get(c.url)
+      return old ? { ...old, num: c.num, title: c.title } : { id: `${novelId}:${c.num}`, novelId, num: c.num, title: c.title, url: c.url, isNew: !stream && !known.has(c.url), downloaded: false, read: false, pct: 0 }
+    })
+    const applyDetails = (d) => Object.assign(n, {
       title: d.title || n.title, author: d.author || n.author, coverUrl: d.coverUrl || n.coverUrl,
-      status: d.status, summary: d.summary, tags: d.tags.length ? d.tags : n.tags,
-      chapterCount: list.length, lastCheckedAt: nowIso(), detailsVersion: DETAILS_VERSION,
+      status: d.status, summary: d.summary, tags: d.tags.length ? d.tags : n.tags
+    })
+    let first = true
+    const onProgress = (d) => {
+      if (first) { applyDetails(d); first = false }
+      if (!stream) return
+      const list = toList(d.chapters)
+      chapters.value[novelId] = list
+      Object.assign(n, { chapterCount: list.length, listPartial: true })
+    }
+    const d = await scraper.fetchNovel(source(n.sourceId), n.url, proxy(), onProgress)
+    const list = toList(d.chapters)
+    chapters.value[novelId] = list
+    applyDetails(d)
+    Object.assign(n, {
+      chapterCount: list.length, lastCheckedAt: nowIso(), detailsVersion: DETAILS_VERSION, listPartial: false,
       newCount: list.filter((c) => c.isNew).length
     })
   }
@@ -270,7 +304,7 @@ export const useLibrary = defineStore('library', () => {
   }
 
   return {
-    sources, novels, chapters, library, continueReading,
+    sources, novels, chapters, library, continueReading, isLoading,
     source, novel, chapter, chaptersOf, readCount, status, downloadedCount, continueChapter,
     addSource, updateSource, removeSource, browse,
     loadNovel, toggleLibrary, checkUpdates,

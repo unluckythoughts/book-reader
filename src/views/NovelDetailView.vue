@@ -51,13 +51,14 @@
         h2 Chapters
         .r
           span.muted {{ unread }} unread · {{ downloaded }} downloaded
-          button.icon-btn(type="button" aria-label="Refresh chapter list from the source" title="Refresh chapters" :disabled="refreshing || !net.online" @click="refresh")
-            AppIcon(name="refresh" :size="18" :class="{ spin: refreshing }")
+          button.icon-btn(type="button" :aria-label="busy ? 'Loading chapter list' : 'Refresh chapter list from the source'" :aria-busy="String(busy)" title="Refresh chapters" :disabled="busy || !net.online" @click="refresh")
+            AppIcon(name="refresh" :size="18" :class="{ spin: busy }")
           button.icon-btn(type="button" :aria-label="novel.chapterSortAsc ? 'Sort newest first' : 'Sort oldest first'" @click="lib.setSort(novel.id, !novel.chapterSortAsc)")
             AppIcon(name="sort" :size="18")
       p.refresh-note(v-if="refreshNote" role="status") {{ refreshNote }}
-      .empty(v-if="loading") Loading chapters…
-      ol(v-else)
+      .empty(v-if="loading && !list.length") Loading chapters…
+      p.more-note(v-else-if="streaming" role="status") Loading more chapters… {{ list.length }} so far
+      ol(v-if="list.length")
         li(v-for="c in visible" :key="c.id")
           component.ch(:is="isOff(c) ? 'div' : 'router-link'" :to="isOff(c) ? undefined : `/read/${novel.id}/${c.id}`" :aria-disabled="isOff(c) ? 'true' : null" :class="{ read: c.read, off: isOff(c) }")
             span.num {{ c.num }}
@@ -120,7 +121,10 @@ const pct = computed(() => (list.value.length ? Math.round((readCount.value / li
 const next = computed(() => lib.continueChapter(props.novelId))
 const backTo = computed(() => (route.query.from === 'library' || novel.value?.inLibrary ? '/' : `/sources/${novel.value?.sourceId}`))
 
-const ordered = computed(() => (novel.value?.chapterSortAsc ? list.value : [...list.value].reverse()))
+const busy = computed(() => loading.value || refreshing.value || lib.isLoading(props.novelId))
+// First load still coming in page by page: show oldest first so the opening chapters are readable now.
+const streaming = computed(() => lib.isLoading(props.novelId) && !!novel.value?.listPartial)
+const ordered = computed(() => (novel.value?.chapterSortAsc || streaming.value ? list.value : [...list.value].reverse()))
 const limit = ref(100)
 const visible = computed(() => ordered.value.slice(0, limit.value))
 
@@ -142,7 +146,7 @@ const loading = ref(false)
 const loadError = ref('')
 async function load(refresh = false) {
   loadError.value = ''
-  loading.value = !list.value.length
+  loading.value = true
   try { await lib.loadNovel(props.novelId, { refresh }) } catch (e) { loadError.value = 'Couldn’t load chapters: ' + e.message } finally { loading.value = false }
 }
 watch(() => props.novelId, () => load(false), { immediate: true })
@@ -216,6 +220,7 @@ async function downloadAll() {
 .dl-status { font-size: 13px; color: var(--accent); margin-top: -10px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.more-note { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .refresh-note { margin: 0; font-size: 13px; color: var(--accent); }
 .chapters { display: flex; flex-direction: column; gap: 6px;
   .head { display: flex; align-items: center; justify-content: space-between; h2 { margin: 0; font: 600 18px @font-serif; }

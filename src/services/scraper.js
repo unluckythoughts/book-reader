@@ -161,11 +161,23 @@ const sameUrl = (u) => (u || '').replace(/#.*$/, '').replace(/\/$/, '')
 /**
  * Novel details and its chapter list. When chapters.nextPage is set, the list is followed
  * page by page (up to MAX_CHAPTER_PAGES) and joined; repeated chapters are skipped.
+ * onProgress(partial) is called with the details and the chapters found so far after the
+ * first page and after every further chapter page, so callers can show them right away.
  */
-export async function fetchNovel(source, novelUrl, proxy) {
+export async function fetchNovel(source, novelUrl, proxy, onProgress) {
   const c = source.config
   const doc = await fetchDoc(novelUrl, proxy)
+  const status = pick(doc, c['novel.status'])
+  const details = {
+    title: pick(doc, c['novel.title']),
+    author: pick(doc, c['novel.author']),
+    coverUrl: absolute(novelUrl, pick(doc, c['novel.cover'])),
+    status: /complete/i.test(status) ? 'Completed' : status ? 'Ongoing' : 'Unknown',
+    summary: pickParagraphs(doc, c['novel.summary']).join('\n\n'),
+    tags: pickAll(doc, c['novel.tags']).filter(Boolean)
+  }
   const chapters = []
+  const progress = () => onProgress?.({ ...details, chapters: chapters.slice() })
   const seenChapters = new Set()
   const collect = (page) => {
     const base = page.finalUrl || novelUrl
@@ -178,6 +190,7 @@ export async function fetchNovel(source, novelUrl, proxy) {
     }
   }
   collect(doc)
+  progress()
   if (c['chapters.pageUrl']) {
     // Numbered pages (or an API) for the chapter list: request page 2, 3, … until the site's
     // page count is reached or a page adds no new chapters.
@@ -185,6 +198,7 @@ export async function fetchNovel(source, novelUrl, proxy) {
       const page = await fetchDoc(chapterPageUrl(novelUrl, c['chapters.pageUrl'], n), proxy)
       const before = chapters.length
       collect(page)
+      if (chapters.length > before) progress()
       const total = Number(page.json?.totalPage ?? page.json?.totalPages ?? page.json?.last_page ?? page.json?.data?.totalPage)
       if (chapters.length === before || (total && n >= total)) break
     }
@@ -201,18 +215,10 @@ export async function fetchNovel(source, novelUrl, proxy) {
       const before = chapters.length
       collect(page)
       if (chapters.length === before) break // a page with no new chapters: stop
+      progress()
     }
   }
-  const status = pick(doc, c['novel.status'])
-  return {
-    title: pick(doc, c['novel.title']),
-    author: pick(doc, c['novel.author']),
-    coverUrl: absolute(novelUrl, pick(doc, c['novel.cover'])),
-    status: /complete/i.test(status) ? 'Completed' : status ? 'Ongoing' : 'Unknown',
-    summary: pickParagraphs(doc, c['novel.summary']).join('\n\n'),
-    tags: pickAll(doc, c['novel.tags']).filter(Boolean),
-    chapters
-  }
+  return { ...details, chapters }
 }
 
 const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'PRE', 'TR', 'TABLE', 'HR'])
