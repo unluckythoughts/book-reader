@@ -35,7 +35,7 @@
           .tile(:style="{ background: c.tile }") {{ c.letter }}
           .body
             .name {{ c.name }}
-            .muted.small {{ LANGS[c.lang] }} · {{ c.domain }}
+            .muted.small {{ c.type === 'comic' ? 'Comic · ' : '' }}{{ LANGS[c.lang] }} · {{ c.domain }}
           button(v-if="cat.addedSource(c)" type="button" class="added" disabled :title="'Already in your sources as ' + cat.addedSource(c).name") Added
           button(v-else type="button" :disabled="!net.online" @click="cat.add(c)") Add
       .empty(v-if="!catalog.length") No catalog sources match “{{ catQuery }}”.
@@ -75,6 +75,10 @@
             label(for="src-lang") Language
             select#src-lang(v-model="form.lang")
               option(v-for="(label, code) in LANGS" :key="code" :value="code") {{ label }}
+        .field
+          label(for="src-type") Type
+          select#src-type(v-model="form.type")
+            option(v-for="(label, code) in SOURCE_TYPES" :key="code" :value="code") {{ label }}
         p.note Each value is a CSS selector run on the page’s HTML. Add #[code @attr] to read an attribute (e.g. #[code a@href]). URLs can use #[code {page}] and #[code {query}]. Negative positions count from the end: #[code :nth-child(-2)] is the last but one.
 
         section.group(v-for="g in SELECTOR_GROUPS" :key="g.title")
@@ -123,7 +127,7 @@
               li(v-for="(e, i) in jsonParse.errors" :key="i")
                 button.err-line(v-if="e.line" type="button" @click="editor?.goToLine(e.line, e.column)") Line {{ e.line }}{{ e.column ? ':' + e.column : '' }}
                 span {{ e.message }}
-        p.note Fields: #[code name], #[code baseUrl], #[code lang] (#[code EN], #[code JA], #[code ES], #[code OTHER]), #[code config] (selector keys as in the form; missing keys use the defaults) and #[code custom] (#[code [{ "key", "value" }]]).
+        p.note Fields: #[code name], #[code baseUrl], #[code type] (#[code novel] or #[code comic]; comics read #[code chapter.content] as page images), #[code lang] (#[code EN], #[code JA], #[code ES], #[code OTHER]), #[code config] (selector keys as in the form; missing keys use the defaults) and #[code custom] (#[code [{ "key", "value" }]]).
       p.error(v-if="testError" role="alert") {{ testError }}
       section.danger-zone(v-if="isEdit" aria-label="Remove source")
         p Removing {{ existing.name }} takes its novels out of your library and deletes their downloaded chapters.
@@ -146,7 +150,7 @@ import { useRouter } from 'vue-router'
 import { useLibrary } from '@/stores/library'
 import { useSettings } from '@/stores/settings'
 import { useConnectivity } from '@/stores/connectivity'
-import { SELECTOR_GROUPS, DEFAULT_CONFIG, SELECTOR_HINTS, LANGS } from '@/services/catalog'
+import { SELECTOR_GROUPS, DEFAULT_CONFIG, SELECTOR_HINTS, LANGS, SOURCE_TYPES } from '@/services/catalog'
 import { useCatalog } from '@/stores/catalog'
 import { testSelectors } from '@/services/scraper'
 import { sourceToJson, parseSourceJson } from '@/services/sourceJson'
@@ -184,6 +188,7 @@ const src = existing.value
 const form = reactive({
   baseUrl: src?.baseUrl || '',
   name: src?.name || '',
+  type: src?.type || 'novel',
   lang: src?.lang || 'EN',
   config: { ...DEFAULT_CONFIG, ...(src?.config || {}) },
   custom: (src?.custom || []).map((c) => ({ ...c }))
@@ -202,6 +207,7 @@ const saveLabel = computed(() => {
 
 function resetToCatalog() {
   const c = cat.find(existing.value.catalogId)
+  form.type = c?.type || 'novel'
   form.config = { ...DEFAULT_CONFIG, ...(c?.config || {}) }
   form.custom = (c?.custom || []).map((x) => ({ ...x }))
   tested.value = false
@@ -258,6 +264,7 @@ const currentJson = () => sourceToJson(form)
 function applyValue(v) {
   form.name = v.name
   form.baseUrl = v.baseUrl
+  form.type = v.type
   form.lang = v.lang
   form.config = { ...v.config }
   form.custom = v.custom.map((c) => ({ ...c }))
@@ -312,7 +319,7 @@ function currentValues() {
 async function save() {
   if (tab.value === 'catalog') { router.push('/sources'); return }
   if (!currentValues() || !canSave.value) return
-  const data = { name: form.name, baseUrl: form.baseUrl.replace(/\/$/, ''), lang: form.lang, config: { ...form.config }, custom: form.custom.filter((c) => c.key) }
+  const data = { name: form.name, baseUrl: form.baseUrl.replace(/\/$/, ''), type: form.type, lang: form.lang, config: { ...form.config }, custom: form.custom.filter((c) => c.key) }
   if (isEdit.value) {
     const s = existing.value
     const base = s.origin === 'catalog' ? { ...DEFAULT_CONFIG, ...(cat.find(s.catalogId)?.config || {}) } : {}

@@ -62,7 +62,7 @@ export const useLibrary = defineStore('library', () => {
   // ---------- sources ----------
   function addSource(data) {
     const s = {
-      id: uid(), status: 'online', overrides: {}, custom: [], addedAt: nowIso(), updatedAt: nowIso(),
+      id: uid(), type: 'novel', status: 'online', overrides: {}, custom: [], addedAt: nowIso(), updatedAt: nowIso(),
       letter: (data.name || '?')[0].toUpperCase(), tile: data.tile || tileFor(data.name || 'x'),
       config: { ...DEFAULT_CONFIG }, ...data
     }
@@ -203,7 +203,7 @@ export const useLibrary = defineStore('library', () => {
   // ---------- chapters ----------
   /** Get chapter text: IndexedDB first, then the source (stored for offline use). */
   /** Selectors that shape chapter text; saved text fetched with other values is outdated. */
-  const contentKey = (s) => JSON.stringify(['chapter.content', 'chapter.remove', 'chapter.title', 'chapter.next'].map((k) => s.config[k] || ''))
+  const contentKey = (s) => JSON.stringify([s.type || 'novel', ...['chapter.content', 'chapter.remove', 'chapter.title', 'chapter.next'].map((k) => s.config[k] || '')])
 
   async function getChapterContent(chapterId) {
     const cached = await getContent(chapterId)
@@ -220,7 +220,7 @@ export const useLibrary = defineStore('library', () => {
       if (cached) return cached // outdated, but better than nothing
       throw e
     }
-    const content = { chapterId, title: data.title || c.title, paragraphs: data.paragraphs, nextUrl: data.nextUrl || null, configKey: contentKey(s), fetchedAt: nowIso(), bytes: JSON.stringify(data.paragraphs).length }
+    const content = { chapterId, title: data.title || c.title, paragraphs: data.paragraphs, images: data.images || null, nextUrl: data.nextUrl || null, configKey: contentKey(s), fetchedAt: nowIso(), bytes: JSON.stringify(data.images || data.paragraphs).length }
     await putContent(content)
     c.downloaded = true
     if (c.discovered && data.title) c.title = data.title

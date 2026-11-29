@@ -35,6 +35,7 @@
             .name
               span {{ s.name }}
               span.lang {{ s.lang }}
+              span.lang(v-if="s.type === 'comic'") COMIC
             .muted.small {{ domain(s) }} · {{ inLib(s) }}
           .status(:style="{ color: statusColor(s) }")
             span.dot(:style="{ background: statusColor(s) }")

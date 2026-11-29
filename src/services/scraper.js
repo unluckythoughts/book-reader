@@ -1,6 +1,10 @@
 // Selector-driven scraper: fetches a source's HTML and extracts data with its SelectorConfig.
 // Browsers block cross-origin requests, so requests go through a proxy: the custom one from
 // Settings → CORS proxy, else the built-in /__proxy of the dev and preview servers.
+// Sites behind a Cloudflare check are loaded in the in-app browser instead (Android app only,
+// see src/services/webFetch.js).
+
+import { webFetchAvailable, isChallenge, needsBrowser, rememberHost, browserGet } from './webFetch.js'
 
 export class OfflineError extends Error {}
 
@@ -79,21 +83,34 @@ async function rawGet(url, via) {
 
 export async function fetchDoc(url, proxy = '') {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new OfflineError('offline')
-  const via = await resolveProxy(proxy)
+  const host = new URL(url).host
+  const inApp = webFetchAvailable()
   let res
-  try {
-    for (let attempt = 0; ; attempt++) {
-      await pace(url)
-      res = await rawGet(url, via)
-      if (res.status !== 429 || attempt >= 2) break
-      // Too many requests: wait as long as the site asks (capped), then try again.
-      const after = Number(res.retryAfter)
-      await sleep(Math.min(15000, (after > 0 ? after * 1000 : 3000) * (attempt + 1)))
+  if (inApp && needsBrowser(host)) {
+    await pace(url)
+    res = await browserGet(url)
+  } else {
+    const via = await resolveProxy(proxy)
+    try {
+      for (let attempt = 0; ; attempt++) {
+        await pace(url)
+        res = await rawGet(url, via)
+        if (res.status !== 429 || attempt >= 2 || isChallenge(res.status, res.text)) break
+        // Too many requests: wait as long as the site asks (capped), then try again.
+        const after = Number(res.retryAfter)
+        await sleep(Math.min(15000, (after > 0 ? after * 1000 : 3000) * (attempt + 1)))
+      }
+    } catch (e) {
+      throw new Error(via
+        ? `Couldn’t reach ${host} (${e.message})`
+        : `The browser blocked the request to ${host} (CORS). Run the app with \`make dev\` or \`make preview\`, or set a CORS proxy in Settings.`)
     }
-  } catch (e) {
-    throw new Error(via
-      ? `Couldn’t reach ${new URL(url).host} (${e.message})`
-      : `The browser blocked the request to ${new URL(url).host} (CORS). Run the app with \`make dev\` or \`make preview\`, or set a CORS proxy in Settings.`)
+    if (isChallenge(res.status, res.text)) {
+      if (!inApp) throw new Error(`${host} is behind a Cloudflare check, which only the Android app can open`)
+      // From now on this site goes straight to the in-app browser.
+      rememberHost(host)
+      res = await browserGet(url)
+    }
   }
   if (res.status === 429) throw new Error(`${new URL(url).host} is limiting requests (HTTP 429). Wait a minute, then try again`)
   if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status} for ${url}${res.status >= 500 ? ': ' + res.text.slice(0, 160) : ''}`)
@@ -124,6 +141,16 @@ function itemsOf(doc, css) {
   return found.length || !doc.fromJson ? found : [...doc.body.children]
 }
 
+/**
+ * list.coverReplace 'from => to': text swapped in list cover URLs, e.g. a site's small list
+ * thumbnails for its full-size covers ('t-200x89 => t-300x439').
+ */
+export function rewriteCover(url, rule) {
+  const m = /^([^]+?)=>([^]*)$/.exec(rule || '')
+  const from = m?.[1].trim()
+  return url && from ? url.split(from).join(m[2].trim()) : url
+}
+
 export async function fetchNovelList(source, { page = 1, query = '' } = {}, proxy) {
   const c = source.config
   const tpl = query ? c['search.url'] : c['list.url']
@@ -134,7 +161,7 @@ export async function fetchNovelList(source, { page = 1, query = '' } = {}, prox
     items: items.map((el) => ({
       title: pick(el, c['list.title']),
       url: absolute(url, pick(el, c['list.link'])),
-      coverUrl: absolute(url, pick(el, c['list.cover']))
+      coverUrl: rewriteCover(absolute(url, pick(el, c['list.cover'])), c['list.coverReplace'])
     })).filter((n) => n.title && n.url),
     nextPage: pick(doc, c['list.nextPage']) ? page + 1 : null
   }
@@ -176,8 +203,8 @@ export async function fetchNovel(source, novelUrl, proxy, onProgress) {
     summary: pickParagraphs(doc, c['novel.summary']).join('\n\n'),
     tags: pickAll(doc, c['novel.tags']).filter(Boolean)
   }
-  const chapters = []
-  const progress = () => onProgress?.({ ...details, chapters: chapters.slice() })
+  const chapters = [] // { title, url } in page order; numbered by numbered()
+  const progress = () => onProgress?.({ ...details, chapters: numbered(chapters) })
   const seenChapters = new Set()
   const collect = (page) => {
     const base = page.finalUrl || novelUrl
@@ -185,8 +212,7 @@ export async function fetchNovel(source, novelUrl, proxy, onProgress) {
       const url = absolute(base, pick(el, c['chapters.link']))
       if (!url || seenChapters.has(sameUrl(url))) continue
       seenChapters.add(sameUrl(url))
-      const num = chapters.length + 1
-      chapters.push({ num, title: pick(el, c['chapters.title']) || 'Chapter ' + num, url })
+      chapters.push({ title: pick(el, c['chapters.title']), url })
     }
   }
   collect(doc)
@@ -218,7 +244,24 @@ export async function fetchNovel(source, novelUrl, proxy, onProgress) {
       progress()
     }
   }
-  return { ...details, chapters }
+  return { ...details, chapters: numbered(chapters) }
+}
+
+/** The chapter number in a title: 'Chapter 12', 'Ch. 12.5', 'Episode 3', else its first number. */
+function titleNumber(title) {
+  const m = /\b(?:chapter|chap|ch|episode|ep)\.?\s*(\d+(?:\.\d+)?)/i.exec(title) || /(\d+(?:\.\d+)?)/.exec(title)
+  return m ? Number(m[1]) : null
+}
+
+/**
+ * Number chapters 1…n, oldest first. Many sites list the newest chapter first: when the first
+ * title's chapter number is higher than the last one's, the list is reversed.
+ */
+function numbered(list) {
+  const nums = list.map((c) => titleNumber(c.title)).filter((n) => n != null)
+  const newestFirst = nums.length >= 2 && nums[0] > nums[nums.length - 1]
+  const ordered = newestFirst ? list.slice().reverse() : list
+  return ordered.map((c, i) => ({ num: i + 1, title: c.title || 'Chapter ' + (i + 1), url: c.url }))
 }
 
 const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'PRE', 'TR', 'TABLE', 'HR'])
@@ -280,16 +323,38 @@ export async function fetchChapter(source, chapterUrl, proxy) {
   let matches = [...doc.querySelectorAll(parseSel(c['chapter.content']).css)]
   if (!matches.length) throw new Error('chapter.content matched nothing')
   // Skip matches inside another match (no duplicate text). With several matches, also skip
-  // ones chapter.remove targets (e.g. 'p.ad'); a single container is always kept.
+  // ones chapter.remove targets or that sit inside one (e.g. 'p.ad'); a single container is always kept.
   matches = matches.filter((el) => !matches.some((o) => o !== el && o.contains(el)))
-  if (matches.length > 1 && removeCss) matches = matches.filter((el) => !el.matches(removeCss))
-  const paragraphs = []
-  for (const el of matches) {
-    if (removeCss) el.querySelectorAll(removeCss).forEach((x) => x.remove())
-    paragraphs.push(...blockParagraphs(el))
-  }
+  if (matches.length > 1 && removeCss) matches = matches.filter((el) => !el.closest(removeCss))
+  if (removeCss) matches.forEach((el) => el.querySelectorAll(removeCss).forEach((x) => x.remove()))
   const next = pick(doc, c['chapter.next'])
-  return { title: pick(doc, c['chapter.title']), paragraphs, nextUrl: next ? absolute(doc.finalUrl, next) : null }
+  const base = { title: pick(doc, c['chapter.title']), nextUrl: next ? absolute(doc.finalUrl, next) : null }
+  if (source.type === 'comic') {
+    const images = chapterImages(matches, parseSel(c['chapter.content']).attr, doc.finalUrl || chapterUrl)
+    if (!images.length) throw new Error('chapter.content matched no images')
+    return { ...base, paragraphs: [], images }
+  }
+  return { ...base, paragraphs: matches.flatMap((el) => blockParagraphs(el)) }
+}
+
+// Lazy-loading sites keep the real image URL in a data attribute and a placeholder in src.
+const IMG_ATTRS = ['data-src', 'data-lazy-src', 'data-original', 'data-url', 'data-cfsrc', 'src']
+
+/** Image URL of an <img>: the given attribute, else the first lazy-load attribute with a real URL. */
+function imageUrl(img, attr, base) {
+  const raw = attr ? img.getAttribute(attr) : IMG_ATTRS.map((a) => img.getAttribute(a)).find((v) => v && !/^data:/.test(v.trim()))
+  const v = (raw || img.getAttribute('srcset')?.split(/\s+/)[0] || '').trim()
+  return v && !/^data:/.test(v) ? absolute(base, v) : ''
+}
+
+/**
+ * Comic pages for chapter.content: the matched <img>s, or the <img>s inside matched containers,
+ * in document order. '@attr' on the selector names the attribute that holds the URL.
+ */
+function chapterImages(matches, attr, base) {
+  const imgs = matches.flatMap((el) => (el.tagName === 'IMG' ? [el] : [...el.querySelectorAll('img')]))
+  const seen = new Set()
+  return imgs.map((img) => imageUrl(img, attr, base)).filter((u) => u && !seen.has(u) && seen.add(u))
 }
 
 /**
@@ -314,18 +379,23 @@ export async function testSelectors(source, proxy) {
       const v = el.getAttribute(attr) || ''
       return /^(href|src|data-src)$/.test(attr) && v && !v.startsWith('javascript:') ? absolute(base, v) : clip(v)
     }
+    if (key === 'chapter.content' && source.type === 'comic') {
+      const img = el.tagName === 'IMG' ? el : el.querySelector('img')
+      return img ? imageUrl(img, null, base) : '(no image)'
+    }
     return clip(el.textContent, key === 'chapter.content' || key === 'novel.summary' ? 240 : 120)
   }
   const count = (doc, key) => {
     const { css, attr } = parseSel(c[key])
-    if (!css) { results[key] = { count: 0, values: [] }; return }
+    // A bare '@attr' inside an item reads the item itself (e.g. chapters.link: '@href').
+    if (!css && !(WITHIN[key] && attr)) { results[key] = { count: 0, values: [] }; return }
     const base = doc.finalUrl || source.baseUrl
     let els
     try {
       if (WITHIN[key]) {
         // Same as scraping: first match inside each item.
         const items = [...doc.querySelectorAll(parseSel(c[WITHIN[key]]).css)]
-        els = items.map((it) => it.querySelector(css)).filter(Boolean)
+        els = items.map((it) => (css ? it.querySelector(css) : it)).filter(Boolean)
       } else if (key === 'chapter.remove') {
         // Only elements inside the chapter text are removed.
         const content = doc.querySelector(parseSel(c['chapter.content']).css)
@@ -337,7 +407,9 @@ export async function testSelectors(source, proxy) {
       results[key] = { count: -1, values: [] }
       return
     }
-    results[key] = { count: els.length, values: els.slice(0, MAX_SAMPLES).map((el) => describe(el, key, attr, base)) }
+    let values = els.slice(0, MAX_SAMPLES).map((el) => describe(el, key, attr, base))
+    if (key === 'list.cover') values = values.map((v) => rewriteCover(v, c['list.coverReplace']))
+    results[key] = { count: els.length, values }
   }
   const listUrl = absolute(source.baseUrl, fill(c['list.url'], { page: 1 }))
   const listDoc = await fetchDoc(listUrl, proxy)

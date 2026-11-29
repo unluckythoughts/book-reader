@@ -26,7 +26,7 @@ export const useReading = defineStore('reading', () => {
 
   // ---------- chapters ----------
   const novelId = ref(null)
-  const loaded = ref([])         // [{ id, num, title, paras: [[{id, text}]] }]
+  const loaded = ref([])         // [{ id, num, title, paras: [[{id, text}]], images: [url] | null }]
   const raw = new Map()          // chapterId → original paragraphs
   const sentences = ref([])      // flat [{ id, chapterId, paraIndex, text }]
   const loadingNext = ref(false)
@@ -81,9 +81,9 @@ export const useReading = defineStore('reading', () => {
     const my = gen
     const content = await lib.getChapterContent(chapter.id)
     if (my !== gen) return false
-    raw.set(chapter.id, content.paragraphs)
-    if (countHits) rules.apply(content.paragraphs, novelId.value, { enabled: rulesOn.value, countHits: true })
-    loaded.value.push({ id: chapter.id, num: chapter.num, title: content.title || chapter.title, paras: [] })
+    raw.set(chapter.id, content.paragraphs || [])
+    if (countHits && content.paragraphs?.length) rules.apply(content.paragraphs, novelId.value, { enabled: rulesOn.value, countHits: true })
+    loaded.value.push({ id: chapter.id, num: chapter.num, title: content.title || chapter.title, paras: [], images: content.images?.length ? content.images : null })
     rebuild()
     return true
   }

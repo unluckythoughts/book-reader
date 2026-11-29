@@ -1,5 +1,5 @@
 // Source catalog: ready-made sources downloaded from a JSON file ({ "sources": [ … ] }), each in
-// the same shape as a source's JSON (name, baseUrl, lang, config, custom).
+// the same shape as a source's JSON (name, baseUrl, type, lang, config, custom).
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { load, save, nowIso } from '@/services/storage'
@@ -32,7 +32,7 @@ function toEntry(raw, i) {
       ...value,
       letter: value.name[0].toUpperCase(),
       tile: tileFor(value.name),
-      version: hash(JSON.stringify([value.config, value.custom]))
+      version: hash(JSON.stringify([value.config, value.custom, value.type]))
     }
   }
 }
@@ -93,6 +93,7 @@ export const useCatalog = defineStore('catalog', () => {
       const mine = new Map((s.custom || []).map((c) => [c.key, c]))
       const custom = [...e.custom.filter((c) => !mine.has(c.key)), ...(s.custom || [])]
       lib.updateSource(s.id, {
+        type: e.type,
         config: { ...DEFAULT_CONFIG, ...e.config, ...(s.overrides || {}) },
         custom,
         catalogVersion: e.version
@@ -109,7 +110,7 @@ export const useCatalog = defineStore('catalog', () => {
   function add(e) {
     if (addedSource(e)) return null
     return useLibrary().addSource({
-      name: e.name, baseUrl: e.baseUrl, lang: e.lang, letter: e.letter, tile: e.tile,
+      name: e.name, baseUrl: e.baseUrl, type: e.type, lang: e.lang, letter: e.letter, tile: e.tile,
       origin: 'catalog', catalogId: e.id, catalogVersion: e.version,
       config: { ...DEFAULT_CONFIG, ...e.config }, custom: e.custom.map((c) => ({ ...c })), overrides: {}
     })

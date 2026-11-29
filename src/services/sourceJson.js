@@ -1,14 +1,15 @@
 // JSON view of a source (Edit source → JSON): serialise, parse and validate with line numbers.
-import { DEFAULT_CONFIG, LANGS } from './catalog.js'
+import { DEFAULT_CONFIG, LANGS, SOURCE_TYPES } from './catalog.js'
 import { normalizeCss } from './scraper.js'
 
-const TOP_KEYS = ['name', 'baseUrl', 'lang', 'config', 'custom']
+const TOP_KEYS = ['name', 'baseUrl', 'type', 'lang', 'config', 'custom']
 const URL_KEYS = new Set(['list.url', 'search.url', 'chapters.pageUrl'])
 
 export function sourceToJson(src) {
   return JSON.stringify({
     name: src.name,
     baseUrl: src.baseUrl,
+    type: src.type || 'novel',
     lang: src.lang,
     config: { ...DEFAULT_CONFIG, ...src.config },
     custom: src.custom || []
@@ -102,6 +103,7 @@ export function parseSourceJson(text) {
   }
   if (typeof data.name !== 'string' || !data.name.trim()) add('name', '"name" is required and must be a non-empty string', 'name')
   if (typeof data.baseUrl !== 'string' || !/^https?:\/\/[^\s/]+/.test(data.baseUrl)) add('baseUrl', '"baseUrl" is required and must start with http:// or https://', 'baseUrl')
+  if (data.type !== undefined && !(data.type in SOURCE_TYPES)) add('type', `"type" must be one of ${Object.keys(SOURCE_TYPES).map((t) => `"${t}"`).join(', ')}`, 'type')
   if (data.lang !== undefined && !(data.lang in LANGS)) add('lang', `"lang" must be one of ${Object.keys(LANGS).map((l) => `"${l}"`).join(', ')}`, 'lang')
 
   if (data.config === undefined) add('config', '"config" is required and must be an object of selectors', null)
@@ -111,7 +113,9 @@ export function parseSourceJson(text) {
       const path = `config.${k}`
       if (!(k in DEFAULT_CONFIG)) add(path, `Unknown selector key "${k}". Put extra selectors in "custom"`, k)
       else if (typeof v !== 'string') add(path, `"${k}" must be a string`, k)
-      else if (URL_KEYS.has(k)) {
+      else if (k === 'list.coverReplace') {
+        if (v.trim() && !/^[^]+?=>[^]*$/.test(v)) add(path, `"${k}" must look like "from => to"`, k)
+      } else if (URL_KEYS.has(k)) {
         if (v && !/^(\/|[?&]|\{novelUrl\}|https?:\/\/)/.test(v)) add(path, `"${k}" must start with /, ?, & or a full URL`, k)
       } else if (v.trim()) {
         const css = v.replace(/@[\w-]+\s*$/, '').trim()
@@ -137,6 +141,7 @@ export function parseSourceJson(text) {
     value: {
       name: data.name.trim(),
       baseUrl: data.baseUrl.trim(),
+      type: data.type || 'novel',
       lang: data.lang || 'EN',
       config: { ...DEFAULT_CONFIG, ...data.config },
       custom: (data.custom || []).map((c) => ({ key: c.key, value: c.value }))

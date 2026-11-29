@@ -1,16 +1,18 @@
 <template lang="pug">
-.reader(:class="'rt-' + rs.theme" :style="themeVars")
-  header.bar
+.reader(:class="['rt-' + rs.theme, { comic: isComic }]" :style="themeVars")
+  //- Comics: the bar floats over the pages, hidden until the pages are tapped.
+  .top(:class="{ float: isComic, hidden: isComic && !chromeShown }" :aria-hidden="isComic && !chromeShown ? 'true' : null")
+   header.bar
     BackLink.icon-btn(:to="`/novel/${novelId}`" aria-label="Back to chapters")
       AppIcon(name="back" :stroke="2")
     .title
       .t {{ curTitle }}
       .s {{ chOf }}
-    button.icon-btn(type="button" aria-label="Text settings" :aria-expanded="String(sheet === 'settings')" :class="{ on: sheet === 'settings' }" @click="toggleSheet('settings')")
+    button.icon-btn(v-if="!isComic" type="button" aria-label="Text settings" :aria-expanded="String(sheet === 'settings')" :class="{ on: sheet === 'settings' }" @click="toggleSheet('settings')")
       AppIcon(name="textSize")
-    button.icon-btn(type="button" aria-label="Read aloud" :aria-expanded="String(sheet === 'tts')" :class="{ on: sheet === 'tts' }" @click="toggleSheet('tts')")
+    button.icon-btn(v-if="!isComic" type="button" aria-label="Read aloud" :aria-expanded="String(sheet === 'tts')" :class="{ on: sheet === 'tts' }" @click="toggleSheet('tts')")
       AppIcon(name="headphones")
-  .progress: div(:style="{ width: pct + '%' }")
+   .progress: div(:style="{ width: pct + '%' }")
 
   .scroller(ref="scroller" @scroll.passive="onScroll" @click="onTextClick")
     .content(:style="contentStyle")
@@ -18,7 +20,9 @@
       article(v-for="(ch, ci) in loaded" :key="ch.id" :data-ch="ci")
         .ch-label Chapter {{ ch.num }}
         h2 {{ ch.title }}
-        p(v-for="(para, pi) in ch.paras" :key="pi")
+        .pages(v-if="ch.images")
+          img(v-for="(src, ii) in ch.images" :key="ii" :src="src" :alt="`Page ${ii + 1}`" loading="lazy" decoding="async" referrerpolicy="no-referrer" @load="pageLoaded" @error="pageFailed")
+        p(v-else v-for="(para, pi) in ch.paras" :key="pi")
           span(v-for="s in para" :key="s.id" :data-s="s.id" :class="{ hl: hlSet.has(s.id), tap: sheet === 'tts' }") {{ s.text + ' ' }}
         .ch-end End of chapter {{ ch.num }}
       .loader(v-if="loadingNext") {{ nextChapter ? `Loading chapter ${nextChapter.num}…` : 'Loading next chapter…' }}
@@ -38,32 +42,33 @@
 
   //- ---------- Text settings sheet ----------
   .scrim(v-if="sheet === 'settings'" @click="sheet = 'none'")
-  section.sheet(v-if="sheet === 'settings'" aria-label="Text settings")
+  section.sheet(v-if="sheet === 'settings'" :aria-label="isComic ? 'Theme' : 'Text settings'")
     .grab
-    .row.size
-      button.sz(type="button" aria-label="Smaller text" @click="rs.fontSize = Math.max(13, rs.fontSize - 1)") A−
-      span {{ rs.fontSize }} px
-      button.sz.big(type="button" aria-label="Larger text" @click="rs.fontSize = Math.min(30, rs.fontSize + 1)") A+
-    .fonts
-      button(v-for="(f, key) in READER_FONTS" :key="key" type="button" :aria-pressed="String(rs.font === key)" :style="{ fontFamily: f[1] }" @click="rs.font = key") {{ f[0] }}
-    .row
-      span.lbl Line spacing
-      SegmentedControl(v-model="rs.lineHeight" :options="[1.4, 1.6, 1.8, 2.0].map((v) => ({ value: v, label: v.toFixed(1) }))" label="Line spacing")
-    .row
+    template(v-if="!isComic")
+     .row.size
+       button.sz(type="button" aria-label="Smaller text" @click="rs.fontSize = Math.max(13, rs.fontSize - 1)") A−
+       span {{ rs.fontSize }} px
+       button.sz.big(type="button" aria-label="Larger text" @click="rs.fontSize = Math.min(30, rs.fontSize + 1)") A+
+     .fonts
+       button(v-for="(f, key) in READER_FONTS" :key="key" type="button" :aria-pressed="String(rs.font === key)" :style="{ fontFamily: f[1] }" @click="rs.font = key") {{ f[0] }}
+     .row
+       span.lbl Line spacing
+       SegmentedControl(v-model="rs.lineHeight" :options="[1.4, 1.6, 1.8, 2.0].map((v) => ({ value: v, label: v.toFixed(1) }))" label="Line spacing")
+    .row(v-if="!isComic")
       span.lbl Margins
       SegmentedControl(v-model="rs.margin" :options="[{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]" label="Margins")
-    .row
+    .row(v-if="!isComic")
       span.lbl Alignment
       SegmentedControl(v-model="rs.align" :options="[{ value: 'left', label: 'Left' }, { value: 'justify', label: 'Justify' }]" label="Alignment")
     .themes
       button(v-for="t in ['light', 'sepia', 'dark']" :key="t" type="button" :class="'th-' + t" :aria-pressed="String(rs.theme === t)" @click="rs.theme = t") {{ t[0].toUpperCase() + t.slice(1) }}
-    .rules-row
+    .rules-row(v-if="!isComic")
       .txt
         .l Hide & replace text
         .h {{ rulesOn ? activeRules + ' rules on' : 'Off' }} · #[router-link(:to="`/novel/${novelId}/rules`") Edit rules]
       button.switch(type="button" role="switch" :aria-checked="String(rulesOn)" aria-label="Apply hide & replace rules" @click="toggleRules")
         span
-    button.link-btn(type="button" @click="resetText") Reset to default
+    button.link-btn(v-if="!isComic" type="button" @click="resetText") Reset to default
 
   //- ---------- Read aloud sheet ----------
   //- Collapsed: one row with the title and prev / play / next. Expanded adds speed and voice.
@@ -141,6 +146,8 @@ const { loadNext, retryNext, toggleRules } = reading
 const rs = settings.reader
 const tts = settings.tts
 const novel = computed(() => lib.novel(props.novelId))
+// Comic (manga / manhwa) sources: chapters are page images, with no text settings or read aloud.
+const isComic = computed(() => lib.source(novel.value?.sourceId)?.type === 'comic')
 const allChapters = computed(() => lib.chaptersOf(props.novelId))
 
 // ---------- theme ----------
@@ -165,8 +172,11 @@ const contentStyle = computed(() => ({
   fontSize: rs.fontSize + 'px',
   lineHeight: rs.lineHeight,
   textAlign: rs.align,
-  padding: `8px ${{ narrow: 16, normal: 24, wide: 40 }[rs.margin]}px ${sheet.value === 'tts' ? ttsSheetH.value + 24 : 80}px`
+  padding: `8px ${(isComic.value ? 0 : { narrow: 16, normal: 24, wide: 40 }[rs.margin])}px ${sheet.value === 'tts' ? ttsSheetH.value + 24 : 80}px`
 }))
+// Pages load lazily and change the chapter's height: re-measure progress as they arrive.
+function pageLoaded(e) { e.target.classList.add('ok'); onScroll() }
+function pageFailed(e) { e.target.classList.add('failed') }
 function resetText() { Object.assign(rs, { ...DEFAULT_SETTINGS.reader, theme: rs.theme }) }
 
 // ---------- chapters ----------
@@ -178,7 +188,13 @@ const scroller = ref(null)
 const cur = ref(0)
 const pct = ref(0)
 let raf = 0
+// Comics: tapping the pages shows or hides the top bar; scrolling on hides it again.
+const chromeShown = ref(false)
+let lastTop = 0
 function onScroll() {
+  const top = scroller.value?.scrollTop || 0
+  if (chromeShown.value && Math.abs(top - lastTop) > 40) chromeShown.value = false
+  if (!chromeShown.value) lastTop = top
   if (raf) return
   raf = requestAnimationFrame(() => { raf = 0; measure() })
 }
@@ -280,6 +296,12 @@ watch(curChunk, (i) => { if (i >= 0 && (tts.followAlong || !playing.value)) next
 function togglePlay() { reading.togglePlay(firstVisibleChunk()) }
 function step(d) { reading.step(d, firstVisibleChunk()) }
 function onTextClick(e) {
+  if (isComic.value) {
+    if (e.target.closest?.('a, button')) return
+    chromeShown.value = !chromeShown.value
+    lastTop = scroller.value?.scrollTop || 0
+    return
+  }
   if (sheet.value !== 'tts') return
   const s = e.target.closest?.('[data-s]')
   const i = s && chunkOfSentence.value.get(+s.dataset.s)
@@ -379,6 +401,10 @@ watch(() => [props.novelId, props.chapterId], ([n, c], [pn]) => {
     .t { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .s { font-size: 12px; color: var(--r-muted); } }
 }
+// Comics: the bar floats over the pages and slides away when hidden.
+.top.float { position: absolute; top: 0; left: 0; right: 0; z-index: 3; background: var(--r-bg);
+  box-shadow: 0 2px 12px rgba(0,0,0,.2); transition: transform .2s ease, opacity .2s ease;
+  &.hidden { transform: translateY(-100%); opacity: 0; pointer-events: none; } }
 .progress { height: 2px; background: var(--r-line); div { height: 100%; background: var(--r-accent); transition: width .2s; } }
 .scroller { flex: 1; overflow-y: auto; }
 .content { max-width: 680px; margin: 0 auto; }
@@ -386,6 +412,13 @@ article { padding-top: 24px; }
 .ch-label { font: 600 12px @font-ui; letter-spacing: .08em; text-transform: uppercase; color: var(--r-muted); }
 h2 { margin: 6px 0 20px; font-size: 1.45em; line-height: 1.25; font-weight: 600; }
 p { margin: 0 0 1em; }
+// Comic pages: stacked edge to edge; a placeholder height keeps lazy loading and resume sane.
+.pages { display: flex; flex-direction: column;
+  img { display: block; width: 100%; height: auto; min-height: 60vh; background: var(--r-chip);
+    &.ok { min-height: 0; background: none; }
+    &.failed { min-height: 120px; } } }
+// Comics: pages fill the reader's width (no text-column limit, no padding).
+.comic { .content { max-width: none; } .ch-label, h2, .ch-end { margin-left: 12px; margin-right: 12px; } }
 span.hl { background: var(--r-hl); border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 span.tap { cursor: pointer; }
 .ch-end { margin: 32px 0 8px; padding: 12px 0; border-top: 1px solid var(--r-line); border-bottom: 1px solid var(--r-line);
