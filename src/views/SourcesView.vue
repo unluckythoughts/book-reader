@@ -6,11 +6,14 @@
       AppIcon(name="plus" :size="16" :stroke="2.2")
       | Add source
   OfflineBanner You’re offline. Sources can’t be reached — your library still works.
+  .type-wrap
+    .tabs-underline(role="tablist" aria-label="Source type")
+      button(v-for="t in TYPE_TABS" :key="t.id" type="button" role="tab" :aria-selected="String(settings.sourceType === t.id)" @click="settings.sourceType = t.id") {{ t.label }} · {{ countOf(t.id) }}
   .search-wrap
     form.search-field(@submit.prevent="search")
       AppIcon(name="search" :size="18")
-      label.sr-only(for="src-search") Search all sources
-      input#src-search(v-model="query" type="search" placeholder="Search novels across all sources")
+      label.sr-only(for="src-search") Search the sources in this tab
+      input#src-search(v-model="query" type="search" :placeholder="settings.sourceType === 'comic' ? 'Search comics across comic sources' : 'Search novels across novel sources'")
 
   .screen-body
     section(v-if="results" aria-label="Search results")
@@ -26,21 +29,19 @@
       .empty(v-else) No novels found.
 
     section(aria-label="Your sources")
-      .head
-        h2.section-label Your sources · {{ lib.sources.length }}
-      .list-card(v-if="lib.sources.length")
-        router-link.source(v-for="s in lib.sources" :key="s.id" :to="`/sources/${s.id}`")
+      .list-card(v-if="shown.length")
+        router-link.source(v-for="s in shown" :key="s.id" :to="`/sources/${s.id}`")
           .tile(:style="{ background: s.tile }") {{ s.letter }}
           .body
             .name
               span {{ s.name }}
               span.lang {{ s.lang }}
-              span.lang(v-if="s.type === 'comic'") COMIC
             .muted.small {{ domain(s) }} · {{ inLib(s) }}
           .status(:style="{ color: statusColor(s) }")
             span.dot(:style="{ background: statusColor(s) }")
             | {{ statusLabel(s) }}
           AppIcon.chev(name="chevron" :size="18")
+      .empty(v-else-if="lib.sources.length") No {{ settings.sourceType === 'comic' ? 'comic' : 'novel' }} sources yet.
       .empty(v-else) No sources yet. Add one to start browsing.
 
     section.tip(aria-label="Tip")
@@ -50,8 +51,10 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useLibrary } from '@/stores/library'
+import { useSettings } from '@/stores/settings'
+import { TYPE_TABS, typeOf } from '@/services/catalog'
 import { useConnectivity } from '@/stores/connectivity'
 import AppIcon from '@/components/AppIcon.vue'
 import BottomNav from '@/components/BottomNav.vue'
@@ -59,6 +62,11 @@ import OfflineBanner from '@/components/OfflineBanner.vue'
 
 const lib = useLibrary()
 const net = useConnectivity()
+const settings = useSettings()
+const countOf = (t) => lib.sources.filter((s) => typeOf(s) === t).length
+const shown = computed(() => lib.sources.filter((s) => typeOf(s) === settings.sourceType))
+// Results belong to the tab they were searched in: switching tabs searches that tab instead.
+watch(() => settings.sourceType, () => { if (results.value) search() })
 const query = ref('')
 const results = ref(null)
 
@@ -70,7 +78,7 @@ const statusColor = (s) => (!net.online ? 'var(--muted)' : s.status === 'online'
 async function search() {
   const q = query.value.trim()
   if (!q) { results.value = null; return }
-  const all = await Promise.allSettled(lib.sources.map((s) => lib.browse(s.id, { query: q })))
+  const all = await Promise.allSettled(shown.value.map((s) => lib.browse(s.id, { query: q })))
   results.value = all.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
 }
 </script>
@@ -78,6 +86,7 @@ async function search() {
 <style lang="less" scoped>
 .search-wrap { padding: 0 @gutter 12px; }
 section { display: flex; flex-direction: column; gap: 10px; }
+.type-wrap { padding: 0 @gutter 12px; }
 .head { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
 .small { font-size: 12px; margin-top: 3px; }
 .source {

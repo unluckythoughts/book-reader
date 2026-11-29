@@ -36,6 +36,9 @@ export const DEFAULT_CONFIG = {
 // The "From catalog" list is downloaded at runtime: see src/stores/catalog.js.
 
 export const SOURCE_TYPES = { novel: 'Novel', comic: 'Comic (manga / manhwa)' }
+// Tabs on the Sources and catalog screens.
+export const TYPE_TABS = [{ id: 'novel', label: 'Novels' }, { id: 'comic', label: 'Comics' }]
+export const typeOf = (s) => (s?.type === 'comic' ? 'comic' : 'novel')
 
 export const LANGS = { EN: 'English', JA: 'Japanese', ES: 'Spanish', OTHER: 'Other' }
 

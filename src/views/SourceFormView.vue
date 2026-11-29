@@ -30,15 +30,18 @@
         AppIcon(name="search" :size="18")
         span.sr-only Search catalog
         input(v-model="catQuery" type="search" placeholder="Search catalog")
-      .list-card
+      .tabs-underline.type-tabs(role="tablist" aria-label="Source type")
+        button(v-for="t in TYPE_TABS" :key="t.id" type="button" role="tab" :aria-selected="String(settings.sourceType === t.id)" @click="settings.sourceType = t.id") {{ t.label }} · {{ cat.entries.filter((c) => typeOf(c) === t.id).length }}
+      .list-card(v-if="catalog.length")
         .cat(v-for="c in catalog" :key="c.id")
           .tile(:style="{ background: c.tile }") {{ c.letter }}
           .body
             .name {{ c.name }}
-            .muted.small {{ c.type === 'comic' ? 'Comic · ' : '' }}{{ LANGS[c.lang] }} · {{ c.domain }}
+            .muted.small {{ LANGS[c.lang] }} · {{ c.domain }}
           button(v-if="cat.addedSource(c)" type="button" class="added" disabled :title="'Already in your sources as ' + cat.addedSource(c).name") Added
           button(v-else type="button" :disabled="!net.online" @click="cat.add(c)") Add
-      .empty(v-if="!catalog.length") No catalog sources match “{{ catQuery }}”.
+      .empty(v-if="!catalog.length && catQuery") No {{ settings.sourceType === 'comic' ? 'comic' : 'novel' }} sources match “{{ catQuery }}”.
+      .empty(v-else-if="!catalog.length") No {{ settings.sourceType === 'comic' ? 'comic' : 'novel' }} sources in the catalog yet.
       p.error(v-if="cat.error" role="alert") {{ cat.error }} Showing the saved copy.
       p.note(v-if="cat.skipped.length") Skipped {{ cat.skipped.length }} invalid {{ cat.skipped.length === 1 ? 'entry' : 'entries' }}: {{ cat.skipped.join(' · ') }}
       .cat-foot
@@ -150,7 +153,7 @@ import { useRouter } from 'vue-router'
 import { useLibrary } from '@/stores/library'
 import { useSettings } from '@/stores/settings'
 import { useConnectivity } from '@/stores/connectivity'
-import { SELECTOR_GROUPS, DEFAULT_CONFIG, SELECTOR_HINTS, LANGS, SOURCE_TYPES } from '@/services/catalog'
+import { SELECTOR_GROUPS, DEFAULT_CONFIG, SELECTOR_HINTS, LANGS, SOURCE_TYPES, TYPE_TABS, typeOf } from '@/services/catalog'
 import { useCatalog } from '@/stores/catalog'
 import { testSelectors } from '@/services/scraper'
 import { sourceToJson, parseSourceJson } from '@/services/sourceJson'
@@ -174,7 +177,7 @@ const backTo = computed(() => (isEdit.value ? `/sources/${props.sourceId}` : '/s
 const catQuery = ref('')
 const cat = useCatalog()
 cat.refresh()
-const catalog = computed(() => cat.entries.filter((c) => !catQuery.value || (c.name + c.domain).toLowerCase().includes(catQuery.value.toLowerCase())))
+const catalog = computed(() => cat.entries.filter((c) => typeOf(c) === settings.sourceType && (!catQuery.value || (c.name + c.domain).toLowerCase().includes(catQuery.value.toLowerCase()))))
 function ago(iso) {
   const m = Math.round((Date.now() - new Date(iso)) / 60e3)
   if (m < 1) return 'just now'
@@ -188,7 +191,7 @@ const src = existing.value
 const form = reactive({
   baseUrl: src?.baseUrl || '',
   name: src?.name || '',
-  type: src?.type || 'novel',
+  type: src?.type || settings.sourceType || 'novel',
   lang: src?.lang || 'EN',
   config: { ...DEFAULT_CONFIG, ...(src?.config || {}) },
   custom: (src?.custom || []).map((c) => ({ ...c }))
@@ -340,6 +343,7 @@ async function removeSource() {
 
 <style lang="less" scoped>
 .tabs-wrap { padding: 4px @gutter 8px; }
+.type-tabs { margin-bottom: 12px; }
 .tile { width: 40px; height: 40px; flex: none; border-radius: 10px; color: #fff; display: flex; align-items: center; justify-content: center; font: 700 18px @font-serif; }
 .small { font-size: 12px; margin-top: 3px; }
 .cat {
