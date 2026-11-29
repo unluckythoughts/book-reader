@@ -106,7 +106,11 @@ export async function fetchDoc(url, proxy = '') {
         : `The browser blocked the request to ${host} (CORS). Run the app with \`make dev\` or \`make preview\`, or set a CORS proxy in Settings.`)
     }
     if (isChallenge(res.status, res.text)) {
-      if (!inApp) throw new Error(`${host} is behind a Cloudflare check, which only the Android app can open`)
+      if (!inApp) {
+        throw new Error(window.Capacitor?.isNativePlatform?.()
+          ? `${host} is behind a Cloudflare check. Install the latest app build to open it`
+          : `${host} is behind a Cloudflare check, which only the Android app can open`)
+      }
       // From now on this site goes straight to the in-app browser.
       rememberHost(host)
       res = await browserGet(url)

@@ -1,5 +1,5 @@
 node_modules
 dist
 *.local
-android/
+/android/
 capacitor.config.json

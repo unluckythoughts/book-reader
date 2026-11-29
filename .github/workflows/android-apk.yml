@@ -87,6 +87,16 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      # The app's own native code (native/android/): the WebFetch plugin loads sites behind a
+      # Cloudflare check in a hidden WebView (see src/services/webFetch.js), and MainActivity
+      # registers it.
+      - name: Add the app's native plugins
+        run: |
+          dir=android/app/src/main/java/app/chapterly/reader
+          test -f "$dir/MainActivity.java"
+          cp native/android/*.java "$dir/"
+          ls "$dir"
+
       # Launcher icons: without this the APK keeps Capacitor's default icon. Sources are the
       # PNGs in assets/ (icon-only, plus icon-foreground/-background for the adaptive icon).
       - name: Generate app icons
