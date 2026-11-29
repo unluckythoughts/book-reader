@@ -113,9 +113,7 @@ export function parseSourceJson(text) {
       const path = `config.${k}`
       if (!(k in DEFAULT_CONFIG)) add(path, `Unknown selector key "${k}". Put extra selectors in "custom"`, k)
       else if (typeof v !== 'string') add(path, `"${k}" must be a string`, k)
-      else if (k === 'list.coverReplace') {
-        if (v.trim() && !/^[^]+?=>[^]*$/.test(v)) add(path, `"${k}" must look like "from => to"`, k)
-      } else if (URL_KEYS.has(k)) {
+      else if (URL_KEYS.has(k)) {
         if (v && !/^(\/|[?&]|\{novelUrl\}|https?:\/\/)/.test(v)) add(path, `"${k}" must start with /, ?, & or a full URL`, k)
       } else if (v.trim()) {
         const css = v.replace(/@[\w-]+\s*$/, '').trim()

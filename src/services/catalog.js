@@ -1,7 +1,7 @@
 // Built-in catalog of sources and the selector-config schema.
 
 export const SELECTOR_GROUPS = [
-  { title: 'Novel list', where: 'browse pages', keys: ['list.url', 'list.item', 'list.title', 'list.link', 'list.cover', 'list.coverReplace', 'list.nextPage'] },
+  { title: 'Novel list', where: 'browse pages', keys: ['list.url', 'list.item', 'list.title', 'list.link', 'list.cover', 'list.nextPage'] },
   { title: 'Search', where: 'search results', keys: ['search.url', 'search.item'] },
   { title: 'Novel page', where: 'details & chapter list', keys: ['novel.title', 'novel.author', 'novel.cover', 'novel.status', 'novel.summary', 'novel.tags', 'chapters.item', 'chapters.title', 'chapters.link', 'chapters.pageUrl', 'chapters.nextPage'] },
   { title: 'Chapter page', where: 'reading text', keys: ['chapter.title', 'chapter.content', 'chapter.remove', 'chapter.next'] }
@@ -13,7 +13,6 @@ export const DEFAULT_CONFIG = {
   'list.title': 'h3.card-title',
   'list.link': 'h3.card-title a@href',
   'list.cover': 'img.cover@data-src',
-  'list.coverReplace': '',
   'list.nextPage': 'nav.pager a[rel=next]@href',
   'search.url': '/search?q={query}&page={page}',
   'search.item': 'ul.results > li',
@@ -45,7 +44,6 @@ export const tileFor = (s) => TILE_COLORS[[...s].reduce((a, c) => a + c.charCode
 
 // Hints for optional keys that are empty by default (shown as the input placeholder).
 export const SELECTOR_HINTS = {
-  'list.coverReplace': 'optional, e.g. t-200x89 => t-300x439',
   'chapters.pageUrl': 'optional, e.g. ?page={page}',
   'chapters.nextPage': 'optional, e.g. .pagination a.next@href'
 }

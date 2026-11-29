@@ -37,6 +37,31 @@ function toEntry(raw, i) {
   }
 }
 
+/**
+ * raw.githubusercontent.com URL → the same file from GitHub's API, or null for other URLs.
+ * Handles …/{owner}/{repo}/refs/heads/{branch}/{path} and …/{owner}/{repo}/{branch}/{path}.
+ */
+function githubApiUrl(rawUrl) {
+  const m = /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/(?:refs\/heads\/)?([^/]+)\/(.+)$/.exec(rawUrl)
+  return m ? `https://api.github.com/repos/${m[1]}/${m[2]}/contents/${m[4]}?ref=${encodeURIComponent(m[3])}` : null
+}
+
+/**
+ * Fetch the catalog file. raw.githubusercontent.com serves files from a CDN that keeps them for
+ * up to 5 minutes (query strings don't get around it), so a manual update reads GitHub's API
+ * instead, which is current within a minute; if that fails (e.g. its hourly limit), the CDN.
+ */
+async function download(url, force) {
+  const api = force && githubApiUrl(url)
+  if (api) {
+    try {
+      const res = await fetch(api, { cache: 'no-cache', headers: { Accept: 'application/vnd.github.raw' } })
+      if (res.ok) return res
+    } catch { /* fall back to the CDN */ }
+  }
+  return fetch(url, { cache: 'no-cache' })
+}
+
 export const useCatalog = defineStore('catalog', () => {
   const settings = useSettings()
   const cached = load('catalog', null)
@@ -58,7 +83,7 @@ export const useCatalog = defineStore('catalog', () => {
     loading.value = true
     error.value = ''
     try {
-      const res = await fetch(url.value, { cache: 'no-cache' })
+      const res = await download(url.value, force)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       let data
       try { data = JSON.parse(await res.text()) } catch { throw new Error('the file isn’t valid JSON') }

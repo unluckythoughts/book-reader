@@ -30,7 +30,9 @@ const broken = ref(false)
   padding: 9px;
   display: flex; flex-direction: column; justify-content: space-between;
   overflow: hidden;
-  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  // Fill the tile: fit the height and crop the sides of wide images, fit the width and crop
+  // the top and bottom of tall ones.
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
   .rule { height: 1px; background: rgba(255,255,255,.5); }
   .title { font-family: @font-serif; font-weight: 600; font-size: 13px; line-height: 1.2; }
   .author { font-size: 8px; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }

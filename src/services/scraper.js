@@ -141,16 +141,6 @@ function itemsOf(doc, css) {
   return found.length || !doc.fromJson ? found : [...doc.body.children]
 }
 
-/**
- * list.coverReplace 'from => to': text swapped in list cover URLs, e.g. a site's small list
- * thumbnails for its full-size covers ('t-200x89 => t-300x439').
- */
-export function rewriteCover(url, rule) {
-  const m = /^([^]+?)=>([^]*)$/.exec(rule || '')
-  const from = m?.[1].trim()
-  return url && from ? url.split(from).join(m[2].trim()) : url
-}
-
 export async function fetchNovelList(source, { page = 1, query = '' } = {}, proxy) {
   const c = source.config
   const tpl = query ? c['search.url'] : c['list.url']
@@ -161,7 +151,7 @@ export async function fetchNovelList(source, { page = 1, query = '' } = {}, prox
     items: items.map((el) => ({
       title: pick(el, c['list.title']),
       url: absolute(url, pick(el, c['list.link'])),
-      coverUrl: rewriteCover(absolute(url, pick(el, c['list.cover'])), c['list.coverReplace'])
+      coverUrl: absolute(url, pick(el, c['list.cover']))
     })).filter((n) => n.title && n.url),
     nextPage: pick(doc, c['list.nextPage']) ? page + 1 : null
   }
@@ -407,9 +397,7 @@ export async function testSelectors(source, proxy) {
       results[key] = { count: -1, values: [] }
       return
     }
-    let values = els.slice(0, MAX_SAMPLES).map((el) => describe(el, key, attr, base))
-    if (key === 'list.cover') values = values.map((v) => rewriteCover(v, c['list.coverReplace']))
-    results[key] = { count: els.length, values }
+    results[key] = { count: els.length, values: els.slice(0, MAX_SAMPLES).map((el) => describe(el, key, attr, base)) }
   }
   const listUrl = absolute(source.baseUrl, fill(c['list.url'], { page: 1 }))
   const listDoc = await fetchDoc(listUrl, proxy)
