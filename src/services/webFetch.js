@@ -46,10 +46,13 @@ function verify(host, url) {
   return verifying.get(host)
 }
 
-/** GET through the in-app browser, normalised like a fetch: { status, text, type, finalUrl }. */
-export async function browserGet(url) {
+/**
+ * GET through the in-app browser, normalised like a fetch: { status, text, type, finalUrl }.
+ * waitFor: CSS selector of an element that the page's scripts add (pages drawn after loading).
+ */
+export async function browserGet(url, { waitFor = '' } = {}) {
   const host = new URL(url).host
-  const load = () => cap().nativePromise('WebFetch', 'fetch', { url })
+  const load = () => cap().nativePromise('WebFetch', 'fetch', { url, waitFor })
   let r
   try {
     r = await load()

@@ -81,14 +81,28 @@ async function rawGet(url, via) {
   return { status: res.status, text: await res.text(), type: res.headers.get('content-type') || '', finalUrl: res.headers.get('x-final-url') || url, retryAfter: res.headers.get('retry-after') }
 }
 
-export async function fetchDoc(url, proxy = '') {
+/**
+ * How to load a source's page for one selector key: through the in-app browser when the source
+ * asks for it (sites drawn by scripts), waiting for that key's elements to appear.
+ */
+function loadOpts(source, key) {
+  if (!source?.browser) return {}
+  let waitFor = ''
+  try { waitFor = parseSel(source.config[key]).css } catch { /* none */ }
+  return { browser: true, waitFor }
+}
+
+export async function fetchDoc(url, proxy = '', { browser = false, waitFor = '' } = {}) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new OfflineError('offline')
   const host = new URL(url).host
   const inApp = webFetchAvailable()
   let res
-  if (inApp && needsBrowser(host)) {
+  if (browser && !inApp) {
+    throw new Error(`This source loads its pages in the in-app browser, which only the Android app has${window.Capacitor?.isNativePlatform?.() ? ' (install the latest app build)' : ''}`)
+  }
+  if (inApp && (browser || needsBrowser(host))) {
     await pace(url)
-    res = await browserGet(url)
+    res = await browserGet(url, { waitFor })
   } else {
     const via = await resolveProxy(proxy)
     try {
@@ -149,7 +163,7 @@ export async function fetchNovelList(source, { page = 1, query = '' } = {}, prox
   const c = source.config
   const tpl = query ? c['search.url'] : c['list.url']
   const url = absolute(source.baseUrl, fill(tpl, { page, query }))
-  const doc = await fetchDoc(url, proxy)
+  const doc = await fetchDoc(url, proxy, loadOpts(source, query ? 'search.item' : 'list.item'))
   const items = [...doc.querySelectorAll(parseSel(query ? c['search.item'] : c['list.item']).css)]
   return {
     items: items.map((el) => ({
@@ -187,7 +201,7 @@ const sameUrl = (u) => (u || '').replace(/#.*$/, '').replace(/\/$/, '')
  */
 export async function fetchNovel(source, novelUrl, proxy, onProgress) {
   const c = source.config
-  const doc = await fetchDoc(novelUrl, proxy)
+  const doc = await fetchDoc(novelUrl, proxy, loadOpts(source, c['chapters.item'] ? 'chapters.item' : 'novel.title'))
   const status = pick(doc, c['novel.status'])
   const details = {
     title: pick(doc, c['novel.title']),
@@ -215,7 +229,7 @@ export async function fetchNovel(source, novelUrl, proxy, onProgress) {
     // Numbered pages (or an API) for the chapter list: request page 2, 3, … until the site's
     // page count is reached or a page adds no new chapters.
     for (let n = 2; n <= MAX_CHAPTER_PAGES + 1; n++) {
-      const page = await fetchDoc(chapterPageUrl(novelUrl, c['chapters.pageUrl'], n), proxy)
+      const page = await fetchDoc(chapterPageUrl(novelUrl, c['chapters.pageUrl'], n), proxy, loadOpts(source, 'chapters.item'))
       const before = chapters.length
       collect(page)
       if (chapters.length > before) progress()
@@ -231,7 +245,7 @@ export async function fetchNovel(source, novelUrl, proxy, onProgress) {
       const next = absolute(page.finalUrl || novelUrl, href)
       if (seenPages.has(sameUrl(next))) break
       seenPages.add(sameUrl(next))
-      page = await fetchDoc(next, proxy)
+      page = await fetchDoc(next, proxy, loadOpts(source, 'chapters.item'))
       const before = chapters.length
       collect(page)
       if (chapters.length === before) break // a page with no new chapters: stop
@@ -312,7 +326,7 @@ function pickParagraphs(root, sel) {
  */
 export async function fetchChapter(source, chapterUrl, proxy) {
   const c = source.config
-  const doc = await fetchDoc(chapterUrl, proxy)
+  const doc = await fetchDoc(chapterUrl, proxy, loadOpts(source, 'chapter.content'))
   const removeCss = c['chapter.remove'] ? normalizeCss(c['chapter.remove']) : ''
   let matches = [...doc.querySelectorAll(parseSel(c['chapter.content']).css)]
   if (!matches.length) throw new Error('chapter.content matched nothing')
@@ -404,18 +418,18 @@ export async function testSelectors(source, proxy) {
     results[key] = { count: els.length, values: els.slice(0, MAX_SAMPLES).map((el) => describe(el, key, attr, base)) }
   }
   const listUrl = absolute(source.baseUrl, fill(c['list.url'], { page: 1 }))
-  const listDoc = await fetchDoc(listUrl, proxy)
+  const listDoc = await fetchDoc(listUrl, proxy, loadOpts(source, 'list.item'))
   ;['list.item', 'list.title', 'list.link', 'list.cover', 'list.nextPage'].forEach((k) => count(listDoc, k))
   const first = listDoc.querySelector(parseSel(c['list.item']).css)
   const novelHref = first && pick(first, c['list.link'])
   if (novelHref) {
     const novelUrl = absolute(listUrl, novelHref)
-    const novelDoc = await fetchDoc(novelUrl, proxy)
+    const novelDoc = await fetchDoc(novelUrl, proxy, loadOpts(source, c['chapters.item'] ? 'chapters.item' : 'novel.title'))
     ;['novel.title', 'novel.author', 'novel.cover', 'novel.status', 'novel.summary', 'novel.tags', 'chapters.item', 'chapters.title', 'chapters.link', 'chapters.nextPage'].forEach((k) => count(novelDoc, k))
     if (c['chapters.pageUrl']) {
       // Page 2 of the chapter list: how many chapters it adds.
       try {
-        const p2 = await fetchDoc(chapterPageUrl(novelUrl, c['chapters.pageUrl'], 2), proxy)
+        const p2 = await fetchDoc(chapterPageUrl(novelUrl, c['chapters.pageUrl'], 2), proxy, loadOpts(source, 'chapters.item'))
         const els = itemsOf(p2, parseSel(c['chapters.item']).css)
         results['chapters.pageUrl'] = { count: els.length, values: els.slice(0, MAX_SAMPLES).map((el) => describe(el, 'chapters.item', null, p2.finalUrl || novelUrl)) }
       } catch {
@@ -425,7 +439,7 @@ export async function testSelectors(source, proxy) {
     const ch = novelDoc.querySelector(parseSel(c['chapters.item']).css)
     const chHref = ch && pick(ch, c['chapters.link'])
     if (chHref) {
-      const chDoc = await fetchDoc(absolute(novelUrl, chHref), proxy)
+      const chDoc = await fetchDoc(absolute(novelUrl, chHref), proxy, loadOpts(source, 'chapter.content'))
       ;['chapter.title', 'chapter.content', 'chapter.remove', 'chapter.next'].forEach((k) => count(chDoc, k))
     }
   }

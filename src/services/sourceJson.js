@@ -2,7 +2,7 @@
 import { DEFAULT_CONFIG, LANGS, SOURCE_TYPES } from './catalog.js'
 import { normalizeCss } from './scraper.js'
 
-const TOP_KEYS = ['name', 'baseUrl', 'type', 'lang', 'config', 'custom']
+const TOP_KEYS = ['name', 'baseUrl', 'type', 'browser', 'lang', 'config', 'custom']
 const URL_KEYS = new Set(['list.url', 'search.url', 'chapters.pageUrl'])
 
 export function sourceToJson(src) {
@@ -10,6 +10,7 @@ export function sourceToJson(src) {
     name: src.name,
     baseUrl: src.baseUrl,
     type: src.type || 'novel',
+    browser: !!src.browser,
     lang: src.lang,
     config: { ...DEFAULT_CONFIG, ...src.config },
     custom: src.custom || []
@@ -104,6 +105,7 @@ export function parseSourceJson(text) {
   if (typeof data.name !== 'string' || !data.name.trim()) add('name', '"name" is required and must be a non-empty string', 'name')
   if (typeof data.baseUrl !== 'string' || !/^https?:\/\/[^\s/]+/.test(data.baseUrl)) add('baseUrl', '"baseUrl" is required and must start with http:// or https://', 'baseUrl')
   if (data.type !== undefined && !(data.type in SOURCE_TYPES)) add('type', `"type" must be one of ${Object.keys(SOURCE_TYPES).map((t) => `"${t}"`).join(', ')}`, 'type')
+  if (data.browser !== undefined && typeof data.browser !== 'boolean') add('browser', '"browser" must be true or false', 'browser')
   if (data.lang !== undefined && !(data.lang in LANGS)) add('lang', `"lang" must be one of ${Object.keys(LANGS).map((l) => `"${l}"`).join(', ')}`, 'lang')
 
   if (data.config === undefined) add('config', '"config" is required and must be an object of selectors', null)
@@ -140,6 +142,7 @@ export function parseSourceJson(text) {
       name: data.name.trim(),
       baseUrl: data.baseUrl.trim(),
       type: data.type || 'novel',
+      browser: !!data.browser,
       lang: data.lang || 'EN',
       config: { ...DEFAULT_CONFIG, ...data.config },
       custom: (data.custom || []).map((c) => ({ key: c.key, value: c.value }))

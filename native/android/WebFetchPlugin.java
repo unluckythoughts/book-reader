@@ -36,9 +36,11 @@ import org.json.JSONTokener;
  * Loads pages in an in-app browser (a WebView) and returns their HTML, for sites behind a
  * Cloudflare check that plain HTTP requests can't pass.
  *
- *   fetch({ url, timeout? }) → { status, url, contentType, text }
+ *   fetch({ url, waitFor?, timeout? }) → { status, url, contentType, text }
  *     Loads the page in a hidden WebView. A real browser runs the site's automatic check by
- *     itself; once the real page has loaded, its HTML (after scripts ran) is returned.
+ *     itself; once the real page has loaded, its HTML (after scripts ran) is returned. waitFor
+ *     (a CSS selector) waits for pages that scripts draw after loading; if it never appears,
+ *     the page is returned as it is when the time runs out.
  *     Rejects with code CHALLENGE when the check needs the user (a checkbox or puzzle).
  *   show({ url }) → { cleared }
  *     Shows the WebView full screen so the user can complete the check. Resolves cleared=true
@@ -49,9 +51,11 @@ import org.json.JSONTokener;
  */
 @CapacitorPlugin(name = "WebFetch")
 public class WebFetchPlugin extends Plugin {
-    // Is the current document a Cloudflare challenge, and has it finished loading?
+    // Is the current document a Cloudflare challenge, has it finished loading, and (for pages
+    // drawn by scripts) is the awaited element there yet? %s = the waitFor selector as a JS string.
     private static final String PROBE =
-        "(function(){var d=document,t=(d.title||'').trim();return JSON.stringify({ready:d.readyState," +
+        "(function(){var d=document,t=(d.title||'').trim(),w=%s,f=true;try{f=!w||!!d.querySelector(w)}catch(e){}" +
+        "return JSON.stringify({ready:d.readyState,found:f," +
         "challenge:/^(just a moment|attention required|checking your browser|please wait)/i.test(t)" +
         "||!!window._cf_chl_opt||!!d.querySelector('#challenge-form,#challenge-running,#cf-challenge-running,#challenge-stage')})})()";
     // The page as text: JSON / plain text responses as-is, HTML as the current DOM.
@@ -80,6 +84,7 @@ public class WebFetchPlugin extends Plugin {
     private boolean sawChallenge;
     private int mainStatus;
     private long deadline;
+    private String probe;
 
     @PluginMethod
     public void fetch(PluginCall call) { enqueue(call); }
@@ -111,6 +116,7 @@ public class WebFetchPlugin extends Plugin {
         sawChallenge = false;
         challengeSince = 0;
         mainStatus = 200;
+        probe = String.format(PROBE, JSONObject.quote(showMode ? "" : current.getString("waitFor", "")));
         long timeout = showMode ? 5 * 60_000L : current.getInt("timeout", 30000);
         deadline = System.currentTimeMillis() + timeout;
         // Images aren't needed to read the HTML: skip them while hidden.
@@ -126,11 +132,12 @@ public class WebFetchPlugin extends Plugin {
         long now = System.currentTimeMillis();
         if (now > deadline) {
             if (showMode) finishShow(false);
-            else if (sawChallenge) fail("CHALLENGE", "The site’s check needs you to complete it");
+            else if (challengeSince != 0) fail("CHALLENGE", "The site’s check needs you to complete it");
+            else if (pageDone) grab(); // loaded, but waitFor never appeared: return the page as it is
             else fail("TIMEOUT", "The page took too long to load");
             return;
         }
-        web.evaluateJavascript(PROBE, (raw) -> {
+        web.evaluateJavascript(probe, (raw) -> {
             if (current == null || grabbing) return;
             JSONObject p = parse(raw);
             boolean challenge = p != null && p.optBoolean("challenge");
@@ -144,7 +151,7 @@ public class WebFetchPlugin extends Plugin {
             } else {
                 challengeSince = 0;
             }
-            boolean ready = p != null && pageDone && !challenge && "complete".equals(p.optString("ready"));
+            boolean ready = p != null && pageDone && !challenge && "complete".equals(p.optString("ready")) && p.optBoolean("found", true);
             if (!ready) { main.postDelayed(tick, POLL_MS); return; }
             if (showMode) finishShow(true); else grab();
         });

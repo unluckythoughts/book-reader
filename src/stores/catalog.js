@@ -32,7 +32,7 @@ function toEntry(raw, i) {
       ...value,
       letter: value.name[0].toUpperCase(),
       tile: tileFor(value.name),
-      version: hash(JSON.stringify([value.config, value.custom, value.type]))
+      version: hash(JSON.stringify([value.config, value.custom, value.type, value.browser]))
     }
   }
 }
@@ -119,6 +119,7 @@ export const useCatalog = defineStore('catalog', () => {
       const custom = [...e.custom.filter((c) => !mine.has(c.key)), ...(s.custom || [])]
       lib.updateSource(s.id, {
         type: e.type,
+        browser: e.browser,
         config: { ...DEFAULT_CONFIG, ...e.config, ...(s.overrides || {}) },
         custom,
         catalogVersion: e.version
@@ -135,7 +136,7 @@ export const useCatalog = defineStore('catalog', () => {
   function add(e) {
     if (addedSource(e)) return null
     return useLibrary().addSource({
-      name: e.name, baseUrl: e.baseUrl, type: e.type, lang: e.lang, letter: e.letter, tile: e.tile,
+      name: e.name, baseUrl: e.baseUrl, type: e.type, browser: e.browser, lang: e.lang, letter: e.letter, tile: e.tile,
       origin: 'catalog', catalogId: e.id, catalogVersion: e.version,
       config: { ...DEFAULT_CONFIG, ...e.config }, custom: e.custom.map((c) => ({ ...c })), overrides: {}
     })
