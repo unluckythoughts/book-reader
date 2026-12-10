@@ -14,6 +14,7 @@ import { useLock } from './lock'
 import { OfflineError, cleanChapterTitle } from '@/services/scraper'
 import { splitSentences, buildChunks, speak, cancelSpeech } from '@/services/tts'
 import { setMediaHandlers, setMediaMetadata, setMediaState } from '@/services/mediaSession'
+import { onCallChange } from '@/services/callWatch'
 
 export const useReading = defineStore('reading', () => {
   const lib = useLibrary()
@@ -169,6 +170,7 @@ export const useReading = defineStore('reading', () => {
 
   async function playFrom(start) {
     const my = ++session
+    pausedForCall = false
     const nid = novelId.value
     ttsError.value = ''
     playing.value = true
@@ -222,9 +224,16 @@ export const useReading = defineStore('reading', () => {
     if (my === session) stop()
   }
 
+  // Read aloud was paused by a call and picks up again when it ends (unless the user played,
+  // paused or closed it in between).
+  let pausedForCall = false
+  let resumeTimer = null
+
   /** Pause: the session (and the phone's media controls) stay, ready to resume. */
   function stop() {
     session++
+    pausedForCall = false
+    clearTimeout(resumeTimer)
     if (playing.value && listenStart) {
       const mins = Math.round((Date.now() - listenStart) / 60e3)
       const c = chunks.value[curChunk.value]
@@ -279,6 +288,20 @@ export const useReading = defineStore('reading', () => {
     previoustrack: () => { if (active.value) step(-1) },
     nexttrack: () => { if (active.value) step(1) },
     stop: () => close()
+  })
+
+  // Pause for phone and WhatsApp calls; resume once the call is over (after a moment, while
+  // the phone switches its audio back from the call).
+  onCallChange(({ inCall }) => {
+    if (inCall) {
+      if (playing.value) { stop(); pausedForCall = true }
+    } else if (pausedForCall) {
+      clearTimeout(resumeTimer)
+      resumeTimer = setTimeout(() => {
+        if (pausedForCall && !playing.value && active.value) playFrom(curChunk.value)
+        pausedForCall = false
+      }, 1500)
+    }
   })
 
   // Pause speech when the app is hidden unless "keep reading in background" is on.
