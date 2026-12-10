@@ -1,11 +1,11 @@
 import { defineStore } from 'pinia'
-import { reactive, ref, computed, toRefs } from 'vue'
+import { reactive, ref, computed, toRefs, watch } from 'vue'
 import { load } from '@/services/storage'
 import { persist } from './persist'
 
 export const DEFAULT_SETTINGS = {
-  theme: 'system',
-  reader: { theme: 'light', fontSize: 18, lineHeight: 1.6, font: 'literata', margin: 'normal', align: 'left' },
+  theme: 'dark',
+  reader: { theme: 'dark', fontSize: 18, lineHeight: 1.6, font: 'literata', margin: 'normal', align: 'left' },
   tts: { voiceURI: null, rate: 1, pitch: 1, voiceAllLanguages: false, highlight: 'indigo', minChars: 200, breakAtParagraph: true, background: true, followAlong: true, sleepTimer: 'off', collapsed: false },
   keepAwake: true,
   volumeKeysScroll: false,
@@ -58,8 +58,23 @@ export const useSettings = defineStore('settings', () => {
   mq.addEventListener('change', (e) => (systemDark.value = e.matches))
   const isDark = computed(() => s.theme === 'dark' || (s.theme === 'system' && systemDark.value))
 
+  // The app theme and the reader theme follow each other: a dark app reads in the dark theme, and
+  // a light app in light (or sepia, which is kept). Picking dark or light in the reader switches
+  // the app too; 'system' stays while it already gives the right shade.
+  const syncReader = (dark) => {
+    if (dark) s.reader.theme = 'dark'
+    else if (s.reader.theme === 'dark') s.reader.theme = 'light'
+  }
+  syncReader(isDark.value)
+  watch(isDark, syncReader)
+  watch(() => s.reader.theme, (t) => {
+    const dark = t === 'dark'
+    if (isDark.value !== dark) s.theme = dark ? 'dark' : 'light'
+  })
+
   function replace(next) {
     Object.assign(s, merge(DEFAULT_SETTINGS, next))
+    syncReader(isDark.value)
   }
   return { ...toRefs(s), state: s, isDark, replace }
 })
