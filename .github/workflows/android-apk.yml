@@ -118,6 +118,24 @@ jobs:
           grep -q FOREGROUND_SERVICE_MEDIA_PLAYBACK "$f" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n</manifest>#' "$f"
           grep -n FOREGROUND_SERVICE_MEDIA_PLAYBACK "$f"
 
+      # Android installs an update only when it is signed with the same key as the installed app.
+      # Without a fixed key each run gets a fresh random debug keystore, so every APK would need
+      # an uninstall first. DEBUG_KEYSTORE_BASE64 holds one debug keystore (base64), reused here.
+      - name: Use the fixed debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::warning::DEBUG_KEYSTORE_BASE64 is not set: this APK won't install over earlier ones"
+            exit 0
+          fi
+          mkdir -p ~/.android
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
+
+      # versionCode rises with every run, so each APK installs as an update of the last.
+      - name: Set version
+        run: sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
