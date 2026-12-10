@@ -2,6 +2,8 @@
 .app(:class="themeClass")
   router-view
   NowPlaying
+  //- The main tabs, on every page but the reader.
+  BottomNav(v-if="route.name && route.name !== 'reader'")
   LockScreen(v-if="lock.locked")
   .privacy-cover(v-else-if="lock.obscured")
     AppIcon(name="book" :size="56")
@@ -14,11 +16,14 @@ import { useLock } from '@/stores/lock'
 import LockScreen from '@/components/LockScreen.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import NowPlaying from '@/components/NowPlaying.vue'
+import BottomNav from '@/components/BottomNav.vue'
+import { useRoute } from 'vue-router'
 import { setBarsDark } from '@/services/systemBars'
 import { useCatalog } from '@/stores/catalog'
 
 const settings = useSettings()
 const lock = useLock()
+const route = useRoute()
 // Fetch the source catalog in the background; updates reach sources added from it.
 if (navigator.onLine) useCatalog().refresh()
 const themeClass = computed(() => (settings.isDark ? 'theme-dark' : 'theme-light'))

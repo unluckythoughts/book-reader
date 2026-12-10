@@ -49,7 +49,6 @@
           span.when {{ h.when }}
           span.state(:class="{ done: h.finished }") {{ h.finished ? 'Finished' : h.pct + '%' }}
     .empty(v-if="!groups.length") No reading history yet.
-  BottomNav
 </template>
 
 <script setup>
@@ -57,7 +56,6 @@ import { ref, computed } from 'vue'
 import { useHistory } from '@/stores/history'
 import { useLibrary } from '@/stores/library'
 import AppIcon from '@/components/AppIcon.vue'
-import BottomNav from '@/components/BottomNav.vue'
 
 const history = useHistory()
 const lib = useLibrary()

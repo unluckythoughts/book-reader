@@ -56,7 +56,6 @@
         router-link(to="/sources") Browse sources
         |  to add novels.
       .empty(v-else) No novels match.
-  BottomNav
 </template>
 
 <script setup>
@@ -67,7 +66,6 @@ import { useHistory } from '@/stores/history'
 import { useConnectivity } from '@/stores/connectivity'
 import AppIcon from '@/components/AppIcon.vue'
 import BookCover from '@/components/BookCover.vue'
-import BottomNav from '@/components/BottomNav.vue'
 import OfflineBanner from '@/components/OfflineBanner.vue'
 
 const lib = useLibrary()

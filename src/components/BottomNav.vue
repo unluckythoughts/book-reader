@@ -11,16 +11,18 @@ import AppIcon from './AppIcon.vue'
 
 const route = useRoute()
 const items = [
-  { to: '/', label: 'Library', icon: 'library', match: ['library'] },
-  { to: '/sources', label: 'Sources', icon: 'globe', match: ['sources'] },
+  { to: '/', label: 'Library', icon: 'library', match: ['library', 'novel', 'novel-rules'] },
+  { to: '/sources', label: 'Sources', icon: 'globe', match: ['sources', 'add-source', 'edit-source', 'novels'] },
   { to: '/history', label: 'History', icon: 'clock', match: ['history'] },
-  { to: '/settings', label: 'Settings', icon: 'sliders', match: ['settings'] }
+  { to: '/settings', label: 'Settings', icon: 'sliders', match: ['settings', 'rules', 'app-lock'] }
 ]
 const active = (item) => item.match.includes(route.name)
 </script>
 
 <style lang="less" scoped>
 .bottom-nav {
+  // Shown by App.vue below every page: as wide as the pages, centred.
+  width: 100%; max-width: @max-w; margin: 0 auto; flex: none;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 8px 8px 14px;

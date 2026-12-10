@@ -47,7 +47,6 @@
     section.tip(aria-label="Tip")
       AppIcon(name="info" :size="20")
       p A source is any website Chapterly can read from. Add one by URL or pick from the catalog — Chapterly fetches its novel list and chapters for offline reading.
-  BottomNav
 </template>
 
 <script setup>
@@ -57,7 +56,6 @@ import { useSettings } from '@/stores/settings'
 import { TYPE_TABS, typeOf } from '@/services/catalog'
 import { useConnectivity } from '@/stores/connectivity'
 import AppIcon from '@/components/AppIcon.vue'
-import BottomNav from '@/components/BottomNav.vue'
 import OfflineBanner from '@/components/OfflineBanner.vue'
 
 const lib = useLibrary()

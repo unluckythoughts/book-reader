@@ -145,7 +145,6 @@
     .version
       div Chapterly {{ build.version }}
       div {{ build.sha }}{{ build.dirty ? '+' : '' }} · built {{ new Date(build.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }}
-  BottomNav
 </template>
 
 <script setup>
@@ -161,7 +160,6 @@ import VoicePicker from '@/components/VoicePicker.vue'
 import { useCatalog, DEFAULT_CATALOG_URL } from '@/stores/catalog'
 import ToggleRow from '@/components/ToggleRow.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
-import BottomNav from '@/components/BottomNav.vue'
 
 const settings = useSettings()
 const s = settings.state
