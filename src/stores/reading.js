@@ -11,7 +11,7 @@ import { useRules } from './rules'
 import { useHistory } from './history'
 import { useConnectivity } from './connectivity'
 import { useLock } from './lock'
-import { OfflineError } from '@/services/scraper'
+import { OfflineError, cleanChapterTitle } from '@/services/scraper'
 import { splitSentences, buildChunks, speak, cancelSpeech } from '@/services/tts'
 import { setMediaHandlers, setMediaMetadata, setMediaState } from '@/services/mediaSession'
 
@@ -83,7 +83,7 @@ export const useReading = defineStore('reading', () => {
     if (my !== gen) return false
     raw.set(chapter.id, content.paragraphs || [])
     if (countHits && content.paragraphs?.length) rules.apply(content.paragraphs, novelId.value, { enabled: rulesOn.value, countHits: true })
-    loaded.value.push({ id: chapter.id, num: chapter.num, title: content.title || chapter.title, paras: [], images: content.images?.length ? content.images : null })
+    loaded.value.push({ id: chapter.id, num: chapter.num, title: cleanChapterTitle(content.title) || chapter.title, paras: [], images: content.images?.length ? content.images : null })
     rebuild()
     return true
   }
