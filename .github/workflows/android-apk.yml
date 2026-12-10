@@ -120,7 +120,9 @@ jobs:
 
       # Android installs an update only when it is signed with the same key as the installed app.
       # Without a fixed key each run gets a fresh random debug keystore, so every APK would need
-      # an uninstall first. DEBUG_KEYSTORE_BASE64 holds one debug keystore (base64), reused here.
+      # an uninstall first. DEBUG_KEYSTORE_BASE64 holds one debug keystore (base64; store and key
+      # password "android"). Gradle doesn't reliably pick up ~/.android/debug.keystore on the
+      # runner, so the debug signing config points at the file directly.
       - name: Use the fixed debug keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
@@ -129,8 +131,26 @@ jobs:
             echo "::warning::DEBUG_KEYSTORE_BASE64 is not set: this APK won't install over earlier ones"
             exit 0
           fi
-          mkdir -p ~/.android
-          echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
+          ks="$RUNNER_TEMP/debug.keystore"
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$ks"
+          alias=$(keytool -list -keystore "$ks" -storepass android | awk -F, '/PrivateKeyEntry/ {print $1; exit}')
+          test -n "$alias" || { echo "::error::No key in the keystore (or its password isn't 'android')"; exit 1; }
+          cat >> android/app/build.gradle <<GRADLE
+
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file("$ks")
+                      storePassword "android"
+                      keyAlias "$alias"
+                      keyPassword "android"
+                  }
+              }
+              buildTypes { debug { signingConfig signingConfigs.debug } }
+          }
+          GRADLE
+          keytool -list -keystore "$ks" -storepass android -alias "$alias" -v | grep -m1 'SHA256:' | awk '{print $2}' | tr -d : | tr A-F a-f > "$RUNNER_TEMP/expected-cert"
+          echo "Signing with key '$alias' ($(cat "$RUNNER_TEMP/expected-cert"))"
 
       # versionCode rises with every run, so each APK installs as an update of the last.
       - name: Set version
@@ -139,6 +159,17 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      # Catch a build that silently fell back to a random debug key.
+      - name: Check the APK's signing key
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          got=$("$signer" verify --print-certs "$apk" | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          echo "APK signed with $got"
+          if [ -f "$RUNNER_TEMP/expected-cert" ] && [ "$got" != "$(cat "$RUNNER_TEMP/expected-cert")" ]; then
+            echo "::error::APK isn't signed with the fixed debug keystore"; exit 1
+          fi
 
       - name: Name the APK
         id: apk
