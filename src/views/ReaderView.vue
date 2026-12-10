@@ -41,7 +41,7 @@
         button.btn.primary(type="button" @click="loadNext({ manual: true })") {{ nextChapter ? `Next: Ch. ${nextChapter.num}` : 'Next chapter' }}
 
   //- ---------- Text settings sheet ----------
-  .scrim(v-if="sheet === 'settings'" @click="sheet = 'none'")
+  .scrim(v-if="sheet === 'settings'" @click="closeSettings")
   section.sheet(v-if="sheet === 'settings'" :aria-label="isComic ? 'Theme' : 'Text settings'")
     .grab
     template(v-if="!isComic")
@@ -260,7 +260,7 @@ function grabEnd(e) {
 const offBack = addBackHandler(() => {
   if (sheet.value === 'none') return false
   if (sheet.value === 'tts' && !tts.collapsed) { tts.collapsed = true; return true }
-  if (sheet.value === 'tts') closeTts(); else sheet.value = 'none'
+  if (sheet.value === 'tts') closeTts(); else if (sheet.value === 'settings') closeSettings(); else sheet.value = 'none'
   return true
 })
 onBeforeUnmount(offBack)
@@ -268,9 +268,15 @@ const isAndroidApp = !!window.Capacitor?.isNativePlatform?.()
 
 const hlSet = computed(() => new Set(chunks.value[curChunk.value]?.sentenceIds || []))
 
+// Text settings open over read aloud without stopping it; closing them brings the player back.
+let settingsFromTts = false
 function toggleSheet(name) {
-  if (sheet.value === 'tts' && name !== 'tts') reading.stop()
+  if (name === 'settings' && sheet.value === 'settings') return closeSettings()
+  if (name === 'settings') settingsFromTts = sheet.value === 'tts'
   sheet.value = sheet.value === name ? 'none' : name
+}
+function closeSettings() {
+  sheet.value = settingsFromTts || (reading.active && reading.novelId === props.novelId) ? 'tts' : 'none'
 }
 function closeTts() { reading.close(); sheet.value = 'none' }
 
