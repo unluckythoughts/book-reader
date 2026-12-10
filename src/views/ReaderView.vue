@@ -5,8 +5,8 @@
    header.bar
     BackLink.icon-btn(:to="`/novel/${novelId}`" aria-label="Back to chapters")
       AppIcon(name="back" :stroke="2")
-    .title
-      .t {{ curTitle }}
+    button.title(type="button" aria-label="Chapters" :aria-expanded="String(sheet === 'chapters')" @click="toggleSheet('chapters')")
+      .t {{ curTitle }} #[AppIcon(name="chevronDown" :size="14" :stroke="2.2")]
       .s {{ chOf }}
     button.icon-btn(v-if="!isComic" type="button" aria-label="Text settings" :aria-expanded="String(sheet === 'settings')" :class="{ on: sheet === 'settings' }" @click="toggleSheet('settings')")
       AppIcon(name="textSize")
@@ -17,6 +17,9 @@
   .scroller(ref="scroller" @scroll.passive="onScroll" @click="onTextClick")
     .content(:style="contentStyle")
       p.error(v-if="startError") {{ startError }}
+      .loader.first(v-else-if="!loaded.length" role="status")
+        .spinner
+        | {{ startChapter ? `Loading chapter ${startChapter.num}…` : 'Loading…' }}
       article(v-for="(ch, ci) in loaded" :key="ch.id" :data-ch="ci")
         .ch-label Chapter {{ ch.num }}
         h2 {{ ch.title }}
@@ -25,7 +28,9 @@
         p(v-else v-for="(para, pi) in ch.paras" :key="pi")
           span(v-for="s in para" :key="s.id" :data-s="s.id" :class="{ hl: hlSet.has(s.id), tap: sheet === 'tts' }") {{ s.text + ' ' }}
         .ch-end End of chapter {{ ch.num }}
-      .loader(v-if="loadingNext") {{ nextChapter ? `Loading chapter ${nextChapter.num}…` : 'Loading next chapter…' }}
+      .loader(v-if="loadingNext" role="status")
+        .spinner
+        | {{ nextChapter ? `Loading chapter ${nextChapter.num}…` : 'Loading next chapter…' }}
       .blocked(v-else-if="nextError")
         p {{ nextError }}
         button.btn.primary(type="button" @click="loadNext({ manual: true })") Retry
@@ -39,6 +44,21 @@
         router-link.btn.secondary(:to="`/novel/${novelId}`") Back to chapters
       .more(v-else-if="!settings.autoNext && !atEnd && loaded.length")
         button.btn.primary(type="button" @click="loadNext({ manual: true })") {{ nextChapter ? `Next: Ch. ${nextChapter.num}` : 'Next chapter' }}
+
+  //- ---------- Chapters sheet ----------
+  .scrim(v-if="sheet === 'chapters'" @click="closeSettings")
+  section.sheet.chapters(v-if="sheet === 'chapters'" aria-label="Chapters")
+    .grab
+    .ch-nav
+      button.btn.secondary(type="button" :disabled="!prevChapter" @click="goToChapter(prevChapter)") ‹ Previous
+      span {{ allChapters.length }} chapters
+      button.btn.secondary(type="button" :disabled="!nextInList" @click="goToChapter(nextInList)") Next ›
+    ul.ch-list(ref="chList")
+      li(v-for="c in sortedChapters" :key="c.id")
+        button(type="button" :aria-current="c.id === curChapter?.id ? 'true' : null" :class="{ read: c.read }" @click="goToChapter(c)")
+          span.n {{ c.num }}
+          span.tt {{ c.title }}
+          AppIcon(v-if="c.downloaded" name="download" :size="14")
 
   //- ---------- Text settings sheet ----------
   .scrim(v-if="sheet === 'settings'" @click="closeSettings")
@@ -87,19 +107,17 @@
       .controls(v-if="tts.collapsed")
         button.icon-btn(type="button" aria-label="Previous part" @click="step(-1)")
           AppIcon(name="prev" :size="20")
-        button.play(type="button" :aria-label="playing ? 'Pause' : 'Play'" @click="togglePlay")
+        button.play(type="button" :aria-label="playing ? 'Pause' : 'Play (long-press to stop)'" @click="onPlayClick" @pointerdown="pressStart" @pointerup="pressEnd" @pointerleave="pressEnd" @pointercancel="pressEnd" @contextmenu.prevent)
           AppIcon(:name="playing ? 'pause' : 'play'" :size="20" :filled="!playing" :stroke="playing ? 2.4 : 1.8")
         button.icon-btn(type="button" aria-label="Next part" @click="step(1)")
           AppIcon(name="next" :size="20")
       button.icon-btn(v-else type="button" aria-label="Collapse read aloud" @click="tts.collapsed = true")
         AppIcon(name="chevronDown")
-      button.icon-btn(type="button" aria-label="Close read aloud" @click="closeTts")
-        AppIcon(name="close" :size="20")
     template(v-if="!tts.collapsed")
       .controls
         button.icon-btn(type="button" aria-label="Previous part" @click="step(-1)")
           AppIcon(name="prev" :size="22")
-        button.play(type="button" :aria-label="playing ? 'Pause' : 'Play'" @click="togglePlay")
+        button.play(type="button" :aria-label="playing ? 'Pause' : 'Play (long-press to stop)'" @click="onPlayClick" @pointerdown="pressStart" @pointerup="pressEnd" @pointerleave="pressEnd" @pointercancel="pressEnd" @contextmenu.prevent)
           AppIcon(:name="playing ? 'pause' : 'play'" :size="24" :filled="!playing" :stroke="playing ? 2.4 : 1.8")
         button.icon-btn(type="button" aria-label="Next part" @click="step(1)")
           AppIcon(name="next" :size="22")
@@ -109,7 +127,7 @@
       button.link-btn.voice-toggle(type="button" :aria-expanded="String(showVoice)" @click="showVoice = !showVoice") {{ showVoice ? 'Hide voice options' : 'Voice & pitch' }}
       VoicePicker(v-if="showVoice" :tts="tts" id="reader-voice")
       p.hint(v-if="!ttsSupported()") This browser has no speech engine — highlighting runs at reading pace.
-      p.hint(v-else) Tap any sentence to read from its part.
+      p.hint(v-else) Tap any sentence to read from its part. Long-press play to stop.
     .tts-error(v-if="ttsError" role="alert")
       p {{ ttsError }}
       button.link-btn(v-if="isAndroidApp" type="button" @click="openTtsInstall") Install voice data
@@ -264,7 +282,7 @@ function grabEnd(e) {
 const offBack = addBackHandler(() => {
   if (sheet.value === 'none') return false
   if (sheet.value === 'tts' && !tts.collapsed) { tts.collapsed = true; return true }
-  if (sheet.value === 'tts') closeTts(); else if (sheet.value === 'settings') closeSettings(); else sheet.value = 'none'
+  if (sheet.value === 'tts') closeTts(); else if (sheet.value === 'settings' || sheet.value === 'chapters') closeSettings(); else sheet.value = 'none'
   return true
 })
 onBeforeUnmount(offBack)
@@ -273,16 +291,55 @@ const isAndroidApp = !!window.Capacitor?.isNativePlatform?.()
 const hlSet = computed(() => new Set(chunks.value[curChunk.value]?.sentenceIds || []))
 
 // Text settings open over read aloud without stopping it; closing them brings the player back.
+// The chapters sheet works the same way.
 let settingsFromTts = false
 function toggleSheet(name) {
-  if (name === 'settings' && sheet.value === 'settings') return closeSettings()
-  if (name === 'settings') settingsFromTts = sheet.value === 'tts'
+  if (name !== 'tts' && sheet.value === name) return closeSettings()
+  if (name !== 'tts') settingsFromTts = sheet.value === 'tts' || (sheet.value !== 'none' && settingsFromTts)
   sheet.value = sheet.value === name ? 'none' : name
+  if (name === 'chapters' && sheet.value === 'chapters') nextTick(() => chList.value?.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' }))
 }
 function closeSettings() {
   sheet.value = settingsFromTts || (reading.active && reading.novelId === props.novelId) ? 'tts' : 'none'
 }
 function closeTts() { reading.close(); sheet.value = 'none' }
+
+// Long-press play while paused stops read aloud and closes the player (it has no close button).
+let pressTimer = null
+let longPressed = false
+function pressStart() {
+  longPressed = false
+  clearTimeout(pressTimer)
+  if (playing.value) return
+  pressTimer = setTimeout(() => { longPressed = true; navigator.vibrate?.(30); closeTts() }, 600)
+}
+function pressEnd() { clearTimeout(pressTimer) }
+function onPlayClick() {
+  if (longPressed) { longPressed = false; return }
+  togglePlay()
+}
+onBeforeUnmount(() => clearTimeout(pressTimer))
+
+// ---------- chapter picker ----------
+const chList = ref(null)
+const sortedChapters = computed(() => [...allChapters.value].sort((a, b) => a.num - b.num))
+const prevChapter = computed(() => (curChapter.value ? sortedChapters.value.filter((c) => c.num < curChapter.value.num).pop() || null : null))
+const nextInList = computed(() => (curChapter.value ? sortedChapters.value.find((c) => c.num > curChapter.value.num) || null : null))
+// The chapter being opened, for the loading message.
+const startChapter = computed(() => (props.chapterId ? lib.chapter(props.chapterId) : null))
+function goToChapter(c) {
+  if (!c) return
+  closeSettings()
+  const i = loaded.value.findIndex((x) => x.id === c.id)
+  if (i >= 0) {
+    // Already on the page (scrolled on into it): jump there.
+    const a = scroller.value?.querySelector(`article[data-ch="${i}"]`)
+    if (a) scroller.value.scrollTop = a.offsetTop
+    return
+  }
+  if (sheet.value === 'tts' && !reading.active) sheet.value = 'none'
+  router.replace(`/read/${props.novelId}/${c.id}`)
+}
 
 function firstVisibleChunk() {
   const el = scroller.value
@@ -408,7 +465,8 @@ watch(() => [props.novelId, props.chapterId], ([n, c], [pn]) => {
 }
 .bar {
   display: flex; align-items: center; gap: 4px; padding: 12px 8px 8px;
-  .title { flex: 1; min-width: 0; text-align: center;
+  .title { .reset-button(); flex: 1; min-width: 0; text-align: center; color: inherit; border-radius: 10px; padding: 2px 4px;
+    .t :deep(svg) { vertical-align: -2px; color: var(--r-muted); }
     .t { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .s { font-size: 12px; color: var(--r-muted); } }
 }
@@ -437,6 +495,9 @@ span.tap { cursor: pointer; }
 .ch-end { margin: 32px 0 8px; padding: 12px 0; border-top: 1px solid var(--r-line); border-bottom: 1px solid var(--r-line);
   text-align: center; font: 600 12px @font-ui; letter-spacing: .08em; text-transform: uppercase; color: var(--r-muted); }
 .loader, .end, .more { text-align: center; padding: 32px 0; font: 14px @font-ui; color: var(--r-muted); }
+.loader { display: flex; flex-direction: column; align-items: center; gap: 12px; &.first { padding-top: 30vh; } }
+.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--r-line); border-top-color: var(--r-accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .blocked { text-align: center; padding: 32px 8px; display: flex; flex-direction: column; align-items: center; gap: 10px; font-family: @font-ui; color: var(--r-muted);
   h3 { margin: 4px 0 0; color: var(--r-text); font-size: 18px; } p { margin: 0; font-size: 14px; line-height: 1.5; text-align: center; } }
 .error { font: 14px @font-ui; color: #B3261E; padding-top: 24px; }
@@ -495,5 +556,16 @@ span.tap { cursor: pointer; }
   .row .lbl { width: auto; }
   &.mini { gap: 6px; padding-bottom: 8px; }
 }
+.sheet.chapters { max-height: 75%; gap: 10px; padding: 8px 12px 12px; }
+.ch-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px;
+  span { font-size: 13px; color: var(--r-muted); }
+  .btn { min-height: 36px; padding: 0 14px; font-size: 14px; &:disabled { opacity: .4; } } }
+.ch-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1;
+  button { .reset-button(); width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 10px; text-align: left; color: var(--r-text); font-size: 14px;
+    &.read { color: var(--r-muted); }
+    &[aria-current] { background: var(--r-chip); color: var(--r-accent); font-weight: 600; }
+    .n { width: 40px; flex: none; text-align: right; font-variant-numeric: tabular-nums; color: var(--r-muted); }
+    .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    svg { flex: none; color: var(--r-muted); } } }
 .tts-error { text-align: center; font-size: 13px; color: #B3261E; p { margin: 0 0 4px; } .link-btn { color: var(--r-accent); min-height: 36px; } }
 </style>
