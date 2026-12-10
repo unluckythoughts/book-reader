@@ -175,6 +175,21 @@ export const useReading = defineStore('reading', () => {
     listenStart = Date.now()
     let i = start
     const startChapter = chunks.value[i]?.chapterId
+    // Chunks i .. queued-1 are already with the speech engine; queue[k] ends when chunk i+k does.
+    // Keeping a few queued ahead lets the engine go straight on without a pause between chunks.
+    let queued = start
+    const queue = []
+    const fill = () => {
+      const ahead = Math.max(1, Math.round(tts.prefetch) || 1)
+      while (queued < chunks.value.length && queued - i < ahead) {
+        const c = chunks.value[queued]
+        if (tts.sleepTimer === 'endOfChapter' && startChapter && c.chapterId !== startChapter) break
+        const p = speak(c.text, { rate: tts.rate, pitch: tts.pitch, voiceURI: tts.voiceURI, queue: queued !== start })
+        p.catch(() => {})
+        queue.push(p)
+        queued++
+      }
+    }
     while (playing.value && my === session) {
       if (i >= chunks.value.length) {
         // End of loaded text: pull in the next chapter, or stop.
@@ -188,9 +203,10 @@ export const useReading = defineStore('reading', () => {
       // With the reader closed nothing scrolls, so keep the chapter's position here.
       if (!viewOpen.value && ttsCounts.value) lib.setProgress(chunk.chapterId, Math.round(((ttsCounts.value.pos - 1) / ttsCounts.value.total) * 100))
       // Preload the next chapter when close to the end.
-      if (chunks.value.length - i < 4) loadNext()
+      if (chunks.value.length - i < Math.max(4, tts.prefetch + 2)) loadNext()
       try {
-        await speak(chunk.text, { rate: tts.rate, pitch: tts.pitch, voiceURI: tts.voiceURI })
+        fill()
+        await queue.shift()
       } catch (e) {
         if (my === session && e?.message !== 'cancel') ttsError.value = `Couldn’t read aloud: ${e?.message || e?.error || 'the speech engine failed'}`
         break

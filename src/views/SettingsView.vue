@@ -62,6 +62,19 @@
               span 0 · every sentence
               span 600
             .muted.small Each chunk ends at the first “. ” after this many characters. Text with no “. ” is cut at 1,000.
+        .pad
+          .slider
+            .top
+              label(for="tts-prefetch") Chunks queued ahead
+              b {{ s.tts.prefetch }}
+            .ctrl
+              button(type="button" aria-label="Fewer chunks" @click="s.tts.prefetch = Math.max(1, s.tts.prefetch - 1)") −
+              input#tts-prefetch(v-model.number="s.tts.prefetch" type="range" min="1" max="10" step="1")
+              button(type="button" aria-label="More chunks" @click="s.tts.prefetch = Math.min(10, s.tts.prefetch + 1)") +
+            .scale
+              span 1 · no buffer
+              span 10
+            .muted.small Chunks handed to the voice before they’re reached, so it moves on without a pause. Changes to speed or voice restart the buffer.
         ToggleRow(v-model="s.tts.breakAtParagraph" label="Break at end of paragraph" hint="Start a new chunk at every paragraph, even below the minimum. Turn off to let chunks run across short paragraphs")
         ToggleRow(v-model="s.tts.background" label="Keep reading in background" hint="Continue with the screen off")
         ToggleRow(v-model="s.tts.followAlong" label="Follow along" hint="Scroll to keep the spoken sentence in view")

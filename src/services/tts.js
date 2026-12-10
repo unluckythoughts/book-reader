@@ -118,29 +118,48 @@ export async function listVoices() {
   return [...list].sort((a, b) => a.lang.localeCompare(b.lang) || Number(a.online) - Number(b.online) || a.name.localeCompare(b.name))
 }
 
-/** Speak one chunk; resolves when finished, rejects on cancel/error. */
-export function speak(text, { rate = 1, pitch = 1, voiceURI = null } = {}) {
+// Rejecters of every utterance still queued or speaking; cancelSpeech() rejects them all.
+const pending = new Set()
+// The simulated engine (no TTS at all) plays queued chunks one after another from here.
+let simEnd = 0
+let voicesReady = null
+
+/**
+ * Speak one chunk; resolves when finished, rejects on cancel/error.
+ * queue: add after what is already queued instead of interrupting it, so the next chunks can be
+ * handed to the engine ahead of time and play without a gap.
+ */
+export function speak(text, { rate = 1, pitch = 1, voiceURI = null, queue = false } = {}) {
   return new Promise((resolve, reject) => {
-    speak._cancel = () => reject(new Error('cancel'))
+    let timer = null
+    const cancel = () => { clearTimeout(timer); reject(new Error('cancel')) }
+    pending.add(cancel)
+    const done = (fn) => (v) => { pending.delete(cancel); fn(v) }
+    resolve = done(resolve)
+    reject = done(reject)
     const call = native()
     if (call) {
-      const opts = { text, rate, pitch, volume: 1, lang: navigator.language || 'en-US', queueStrategy: 0 }
-      const run = async () => {
-        if (voiceURI) {
-          if (!nativeVoices) await listVoices()
-          const i = nativeVoices.findIndex((v) => v.voiceURI === voiceURI)
-          if (i >= 0) { opts.voice = i; opts.lang = nativeVoices[i].lang || opts.lang }
-        }
-        return call('speak', opts)
-      }
-      run().then(() => resolve(), reject)
+      const opts = { text, rate, pitch, volume: 1, lang: navigator.language || 'en-US', queueStrategy: queue ? 1 : 0 }
+      // Every call waits on the same promise, so queued chunks reach the engine in order.
+      if (voiceURI && !nativeVoices) voicesReady ||= listVoices()
+      Promise.resolve(voiceURI && !nativeVoices ? voicesReady : null)
+        .then(() => {
+          if (!pending.has(cancel)) return
+          if (voiceURI) {
+            const i = nativeVoices.findIndex((v) => v.voiceURI === voiceURI)
+            if (i >= 0) { opts.voice = i; opts.lang = nativeVoices[i].lang || opts.lang }
+          }
+          return call('speak', opts)
+        })
+        .then(() => resolve(), reject)
       return
     }
     if (!webSpeech()) {
       // No engine: simulate reading time so highlighting still advances.
-      const ms = (text.split(/\s+/).length * 360) / rate + 300
-      const t = setTimeout(resolve, ms)
-      speak._cancel = () => { clearTimeout(t); reject(new Error('cancel')) }
+      const now = Date.now()
+      const from = queue ? Math.max(now, simEnd) : now
+      simEnd = from + (text.split(/\s+/).length * 360) / rate + 300
+      timer = setTimeout(resolve, simEnd - now)
       return
     }
     const u = new SpeechSynthesisUtterance(text)
@@ -157,7 +176,10 @@ export function speak(text, { rate = 1, pitch = 1, voiceURI = null } = {}) {
 }
 
 export function cancelSpeech() {
-  if (speak._cancel) { speak._cancel(); speak._cancel = null }
+  const all = [...pending]
+  pending.clear()
+  simEnd = 0
+  all.forEach((c) => c())
   const call = native()
   if (call) call('stop').catch(() => {})
   else if (webSpeech()) speechSynthesis.cancel()
