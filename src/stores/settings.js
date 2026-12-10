@@ -57,6 +57,8 @@ function merge(def, val) {
   // Older versions stored a maximum chunk size instead of a minimum.
   delete out.tts.maxChars
   // Min characters per chunk is limited to 100–300.
+  // Line spacing is limited to 0.9–1.9.
+  out.reader.lineHeight = Math.min(1.9, Math.max(0.9, Math.round((Number(out.reader.lineHeight) || 1.6) * 10) / 10))
   out.tts.minChars = Math.min(300, Math.max(100, Number(out.tts.minChars) || 200))
   delete out.tts.breakAtSentence
   return out

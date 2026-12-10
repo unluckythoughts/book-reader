@@ -51,9 +51,13 @@
        button.sz.big(type="button" aria-label="Larger text" @click="rs.fontSize = Math.min(30, rs.fontSize + 1)") A+
      .fonts
        button(v-for="(f, key) in READER_FONTS" :key="key" type="button" :aria-pressed="String(rs.font === key)" :style="{ fontFamily: f[1] }" @click="rs.font = key") {{ f[0] }}
-     .row
-       span.lbl Line spacing
-       SegmentedControl(v-model="rs.lineHeight" :options="[1.4, 1.6, 1.8, 2.0].map((v) => ({ value: v, label: v.toFixed(1) }))" label="Line spacing")
+     .row.spacing
+       label.lbl(for="line-height") Line spacing
+       .ctrl
+         button(type="button" aria-label="Less line spacing" @click="rs.lineHeight = Math.max(0.9, +(rs.lineHeight - 0.1).toFixed(1))") −
+         input#line-height(v-model.number="rs.lineHeight" type="range" min="0.9" max="1.9" step="0.1")
+         button(type="button" aria-label="More line spacing" @click="rs.lineHeight = Math.min(1.9, +(rs.lineHeight + 0.1).toFixed(1))") +
+         b {{ rs.lineHeight.toFixed(1) }}
     .row(v-if="!isComic")
       span.lbl Margins
       SegmentedControl(v-model="rs.margin" :options="[{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]" label="Margins")
@@ -455,6 +459,11 @@ span.tap { cursor: pointer; }
 .size { justify-content: space-between;
   span { font-weight: 600; }
   .sz { .reset-button(); width: 64px; height: 44px; border-radius: 12px; background: var(--r-chip); font-size: 15px; font-weight: 600; &.big { font-size: 20px; } } }
+.spacing { gap: 12px;
+  .ctrl { flex: 1; display: flex; align-items: center; gap: 8px;
+    input { flex: 1; min-width: 0; accent-color: var(--r-accent); }
+    button { .reset-button(); width: 36px; height: 36px; border-radius: 18px; background: var(--r-chip); font-size: 18px; }
+    b { width: 28px; text-align: right; font-weight: 600; } } }
 .fonts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
   button { .reset-button(); height: 48px; border-radius: 12px; background: var(--r-chip); font-size: 15px; border: 2px solid transparent;
     &[aria-pressed="true"] { border-color: var(--r-accent); } } }
