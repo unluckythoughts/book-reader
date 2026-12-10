@@ -137,6 +137,7 @@ export const useReading = defineStore('reading', () => {
   const ttsError = ref('')
   let session = 0
   let listenStart = 0
+  let refill = null              // queues more chunks ahead for the running playFrom()
 
   const chunks = computed(() => buildChunks(sentences.value, { minChars: tts.minChars, breakAtParagraph: tts.breakAtParagraph }))
   const chunkOfSentence = computed(() => {
@@ -181,8 +182,11 @@ export const useReading = defineStore('reading', () => {
     // Keeping a few queued ahead lets the engine go straight on without a pause between chunks.
     let queued = start
     const queue = []
+    // While the app is out of sight, hand the engine everything loaded so far: if the system
+    // freezes the page anyway, reading still goes on to the end of the loaded text.
     const fill = () => {
-      const ahead = Math.max(1, Math.round(tts.prefetch) || 1)
+      if (my !== session) return
+      const ahead = document.hidden && tts.background ? Infinity : Math.max(1, Math.round(tts.prefetch) || 1)
       while (queued < chunks.value.length && queued - i < ahead) {
         const c = chunks.value[queued]
         if (tts.sleepTimer === 'endOfChapter' && startChapter && c.chapterId !== startChapter) break
@@ -192,6 +196,7 @@ export const useReading = defineStore('reading', () => {
         queued++
       }
     }
+    refill = fill
     while (playing.value && my === session) {
       if (i >= chunks.value.length) {
         // End of loaded text: pull in the next chapter, or stop.
@@ -305,7 +310,14 @@ export const useReading = defineStore('reading', () => {
   })
 
   // Pause speech when the app is hidden unless "keep reading in background" is on.
-  document.addEventListener('visibilitychange', () => { if (document.hidden && playing.value && !tts.background) stop() })
+  // Going into the background with it on: queue the rest of the loaded text, and fetch the next
+  // chapter now while the page certainly still runs.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || !playing.value) return
+    if (!tts.background) { stop(); return }
+    refill?.()
+    loadNext()
+  })
 
   return {
     novelId, novel, allChapters, loaded, sentences, loadingNext, blocked, listEnded, nextError, rulesOn, viewOpen,
