@@ -309,6 +309,7 @@ function onTextClick(e) {
     return
   }
   if (sheet.value !== 'tts') return
+  if (!window.getSelection()?.isCollapsed) return // finishing a text selection, not a tap
   const s = e.target.closest?.('[data-s]')
   const i = s && chunkOfSentence.value.get(+s.dataset.s)
   if (i == null) return
@@ -415,6 +416,8 @@ watch(() => [props.novelId, props.chapterId], ([n, c], [pn]) => {
 .scroller { flex: 1; overflow-y: auto; }
 .content { max-width: 680px; margin: 0 auto; }
 article { padding-top: 24px; }
+// Chapter text opts back in to selection (the app disables it globally) so it can be copied.
+article h2, article p { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .ch-label { font: 600 12px @font-ui; letter-spacing: .08em; text-transform: uppercase; color: var(--r-muted); }
 h2 { margin: 6px 0 20px; font-size: 1.45em; line-height: 1.25; font-weight: 600; }
 p { margin: 0 0 1em; }
