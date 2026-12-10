@@ -14,6 +14,7 @@ export const useLibrary = defineStore('library', () => {
   const sources = ref(load('sources', []).filter((x) => !isDemoSource(x)))
   const novels = ref(load('novels', []).filter((x) => !isDemoNovel(x) && sources.value.some((src) => src.id === x.sourceId)))
   const storedChapters = load('chapters', {})
+  for (const list of Object.values(storedChapters)) for (const c of list) c.title = scraper.cleanChapterTitle(c.title) || 'Chapter ' + c.num
   const chapters = ref(Object.fromEntries(Object.entries(storedChapters).filter(([id]) => novels.value.some((n) => n.id === id))))
   save('sources', sources.value)
   save('novels', novels.value)

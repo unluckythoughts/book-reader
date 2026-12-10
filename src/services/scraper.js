@@ -255,6 +255,11 @@ export async function fetchNovel(source, novelUrl, proxy, onProgress) {
   return { ...details, chapters: numbered(chapters) }
 }
 
+/** Drop a leading 'Chapter 12: ' / 'Ch. 12 ' / 'Ch12:' from a chapter title ('Chosen' is left alone). */
+export function cleanChapterTitle(title) {
+  return (title || '').replace(/^ch(?:apter|\.)?(?![a-z]) ?([0-9]+)?:? ?/i, '').trim()
+}
+
 /** The chapter number in a title: 'Chapter 12', 'Ch. 12.5', 'Episode 3', else its first number. */
 function titleNumber(title) {
   const m = /\b(?:chapter|chap|ch|episode|ep)\.?\s*(\d+(?:\.\d+)?)/i.exec(title) || /(\d+(?:\.\d+)?)/.exec(title)
@@ -269,7 +274,7 @@ function numbered(list) {
   const nums = list.map((c) => titleNumber(c.title)).filter((n) => n != null)
   const newestFirst = nums.length >= 2 && nums[0] > nums[nums.length - 1]
   const ordered = newestFirst ? list.slice().reverse() : list
-  return ordered.map((c, i) => ({ num: i + 1, title: c.title || 'Chapter ' + (i + 1), url: c.url }))
+  return ordered.map((c, i) => ({ num: i + 1, title: cleanChapterTitle(c.title) || 'Chapter ' + (i + 1), url: c.url }))
 }
 
 const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'PRE', 'TR', 'TABLE', 'HR'])
@@ -336,7 +341,7 @@ export async function fetchChapter(source, chapterUrl, proxy) {
   if (matches.length > 1 && removeCss) matches = matches.filter((el) => !el.closest(removeCss))
   if (removeCss) matches.forEach((el) => el.querySelectorAll(removeCss).forEach((x) => x.remove()))
   const next = pick(doc, c['chapter.next'])
-  const base = { title: pick(doc, c['chapter.title']), nextUrl: next ? absolute(doc.finalUrl, next) : null }
+  const base = { title: cleanChapterTitle(pick(doc, c['chapter.title'])), nextUrl: next ? absolute(doc.finalUrl, next) : null }
   if (source.type === 'comic') {
     const images = chapterImages(matches, parseSel(c['chapter.content']).attr, doc.finalUrl || chapterUrl)
     if (!images.length) throw new Error('chapter.content matched no images')
