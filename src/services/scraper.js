@@ -255,9 +255,13 @@ export async function fetchNovel(source, novelUrl, proxy, onProgress) {
   return { ...details, chapters: numbered(chapters) }
 }
 
-/** Drop a leading 'Chapter 12: ' / 'Ch. 12 ' / 'Ch12:' from a chapter title ('Chosen' is left alone). */
+/**
+ * Drop a leading 'Chapter 12: ' / 'Chapter - 12: ' / 'Chapter 12 - ' / 'Ch. 12 ' / 'Ch12:' from a
+ * chapter title ('Chosen' is left alone).
+ */
 export function cleanChapterTitle(title) {
-  return (title || '').replace(/^ch(?:apter|\.)?(?![a-z]) ?([0-9]+)?:? ?/i, '').trim()
+  const m = /^\s*ch(?:apter|\.)?(?![a-z])[\s:\-–—.#]*[0-9]*(?:\.[0-9]+)?[\s:\-–—.]*/i.exec(title || '')
+  return (m ? title.slice(m[0].length) : title || '').trim()
 }
 
 /** The chapter number in a title: 'Chapter 12', 'Ch. 12.5', 'Episode 3', else its first number. */
