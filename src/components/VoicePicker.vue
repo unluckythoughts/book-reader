@@ -24,6 +24,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { listVoices, languageLabel, previewVoice, openTtsInstall } from '@/services/tts'
+import { DEFAULT_VOICE } from '@/stores/settings'
 import SegmentedControl from './SegmentedControl.vue'
 
 /** tts: the reactive settings.tts object; the picker edits voiceURI, pitch and voiceAllLanguages. */
@@ -38,6 +39,8 @@ const pitches = [[0.8, '−2'], [0.9, '−1'], [1, '0'], [1.1, '+1'], [1.2, '+2'
 onMounted(async () => {
   voices.value = await listVoices()
   loading.value = false
+  // The default voice isn't on this device (or this is a browser): show and use the system voice.
+  if (voices.value.length && props.tts.voiceURI === DEFAULT_VOICE && !voices.value.some((v) => v.voiceURI === DEFAULT_VOICE)) props.tts.voiceURI = null
 })
 
 const prefix = (lang) => (lang || '').toLowerCase().split(/[-_]/)[0]

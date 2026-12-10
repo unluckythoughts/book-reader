@@ -55,12 +55,12 @@
               label(for="chunk-min") Min characters per chunk
               b {{ s.tts.minChars }}
             .ctrl
-              button(type="button" aria-label="Fewer characters" @click="s.tts.minChars = Math.max(0, s.tts.minChars - 20)") −
-              input#chunk-min(v-model.number="s.tts.minChars" type="range" min="0" max="600" step="20")
-              button(type="button" aria-label="More characters" @click="s.tts.minChars = Math.min(600, s.tts.minChars + 20)") +
+              button(type="button" aria-label="Fewer characters" @click="s.tts.minChars = Math.max(100, s.tts.minChars - 10)") −
+              input#chunk-min(v-model.number="s.tts.minChars" type="range" min="100" max="300" step="10")
+              button(type="button" aria-label="More characters" @click="s.tts.minChars = Math.min(300, s.tts.minChars + 10)") +
             .scale
-              span 0 · every sentence
-              span 600
+              span 100
+              span 300
             .muted.small Each chunk ends at the first “. ” after this many characters. Text with no “. ” is cut at 1,000.
         .pad
           .slider

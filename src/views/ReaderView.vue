@@ -455,7 +455,7 @@ span.tap { cursor: pointer; }
 .size { justify-content: space-between;
   span { font-weight: 600; }
   .sz { .reset-button(); width: 64px; height: 44px; border-radius: 12px; background: var(--r-chip); font-size: 15px; font-weight: 600; &.big { font-size: 20px; } } }
-.fonts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+.fonts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
   button { .reset-button(); height: 48px; border-radius: 12px; background: var(--r-chip); font-size: 15px; border: 2px solid transparent;
     &[aria-pressed="true"] { border-color: var(--r-accent); } } }
 .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
