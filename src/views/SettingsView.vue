@@ -142,11 +142,15 @@
         router-link.row-link(to="/history") Reading history
         button.row-link.danger(type="button" @click="clearHistory") Clear reading history
       p.msg(v-if="msg" role="status") {{ msg }}
-    .version Chapterly 1.0.0
+    .version
+      div Chapterly {{ build.version }}
+      div {{ build.sha }}{{ build.dirty ? '+' : '' }} · built {{ new Date(build.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }}
   BottomNav
 </template>
 
 <script setup>
+// Set at build time in vite.config.js.
+const build = __BUILD__
 import { ref, onMounted } from 'vue'
 import { useSettings, READER_FONTS, HIGHLIGHTS } from '@/stores/settings'
 import { useRules } from '@/stores/rules'
