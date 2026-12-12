@@ -78,15 +78,51 @@ export const useReading = defineStore('reading', () => {
   }
 
   /** Load a chapter's text and add it after the loaded ones. Returns false if open() ran meanwhile. */
-  async function appendChapter(chapter, { countHits = true } = {}) {
+  async function appendChapter(chapter, { countHits = true, retries = 0 } = {}) {
     const my = gen
-    const content = await lib.getChapterContent(chapter.id)
+    const content = await download(chapter.id, my, retries)
     if (my !== gen) return false
     raw.set(chapter.id, content.paragraphs || [])
     if (countHits && content.paragraphs?.length) rules.apply(content.paragraphs, novelId.value, { enabled: rulesOn.value, countHits: true })
     loaded.value.push({ id: chapter.id, num: chapter.num, title: cleanChapterTitle(content.title) || chapter.title, paras: [], images: content.images?.length ? content.images : null })
     rebuild()
+    prefetchNext()
     return true
+  }
+
+  // ---------- downloading ahead ----------
+  const RETRIES = 5
+  /** Run fn, retrying up to `retries` times with exponential backoff (1s, 2s, 4s…). Not when offline. */
+  async function withRetry(fn, my, retries = RETRIES) {
+    for (let i = 0; ; i++) {
+      try { return await fn() } catch (e) {
+        if (i >= retries || e instanceof OfflineError || !net.online || my !== gen) throw e
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** i))
+        if (my !== gen) throw e
+      }
+    }
+  }
+  // In-flight downloads, shared so loading a chapter joins its download ahead instead of fetching twice.
+  const inflight = new Map()
+  function download(chapterId, my, retries = RETRIES) {
+    const key = `${my}:${chapterId}`
+    if (!inflight.has(key)) inflight.set(key, withRetry(() => lib.getChapterContent(chapterId), my, retries).finally(() => inflight.delete(key)))
+    return inflight.get(key)
+  }
+  let discovering = null
+  function discover(my) {
+    if (!discovering) discovering = withRetry(() => lib.discoverNext(novelId.value), my).finally(() => { discovering = null })
+    return discovering
+  }
+  /** Download (store) the chapter after the last loaded one, so it's ready, even offline. */
+  async function prefetchNext() {
+    const my = gen
+    try {
+      let next = nextChapter.value
+      if (!next && !listEnded.value) next = await discover(my)
+      if (my !== gen || !next || next.downloaded) return
+      await download(next.id, my)
+    } catch { /* loadNext reports the error when the reader gets there */ }
   }
 
   // One load at a time; callers that arrive while it runs share its result. (Read aloud waits on
@@ -110,11 +146,11 @@ export const useReading = defineStore('reading', () => {
     try {
       // The site's chapter list may be partial: follow the last chapter's "next" link.
       if (!next) {
-        next = await lib.discoverNext(novelId.value)
+        next = await discover(my)
         if (my !== gen) return false
         if (!next) { listEnded.value = true; return false }
       }
-      return await appendChapter(next)
+      return await appendChapter(next, { retries: RETRIES })
     } catch (e) {
       if (my !== gen) return false
       if (e instanceof OfflineError || !net.online) blocked.value = true
