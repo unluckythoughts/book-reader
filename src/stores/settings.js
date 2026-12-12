@@ -9,7 +9,7 @@ export const DEFAULT_VOICE = 'en-us-x-iog-local'
 
 export const DEFAULT_SETTINGS = {
   theme: 'dark',
-  reader: { theme: 'dark', fontSize: 18, lineHeight: 1.6, font: 'literata', margin: 'narrow', align: 'left' },
+  reader: { theme: 'dark', fontSize: 18, lineHeight: 1.6, font: 'literata', margin: 'narrow', align: 'left', showInvisible: false },
   tts: { voiceURI: DEFAULT_VOICE, rate: 1, pitch: 1, voiceAllLanguages: false, highlight: 'indigo', minChars: 200, breakAtParagraph: true, prefetch: 5, background: true, followAlong: true, sleepTimer: 'off', collapsed: false },
   keepAwake: true,
   volumeKeysScroll: false,

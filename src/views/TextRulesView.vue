@@ -67,9 +67,20 @@
         .ph
           span Preview
           span.muted {{ error ? '—' : preview.matches === 1 ? '1 match in sample' : preview.matches + ' matches in sample' }}
+        .muted.small(v-if="!error && sample.kind === 'built'") Not in the usual sample, so here it is in a sentence of its own.
+        .muted.small(v-else-if="!error && sample.kind === 'extra'") Not in the usual sample. Showing another one it matches.
         .sample
-          span(v-for="(sg, i) in preview.segs" :key="i" :class="sg.kind") {{ sg.text }}
+          span(v-for="(sg, i) in preview.segs" :key="i" :class="sg.kind")
+            template(v-for="(p, k) in markInvisible(sg.text)" :key="k")
+              span.inv(v-if="p.mark" :data-label="p.mark.label" :title="p.mark.code") {{ p.text }}
+              template(v-else) {{ p.text }}
         .muted.small Struck-through text is hidden; green text is what readers see instead.
+      .suggest(v-if="!error && suggestions.length")
+        .ph {{ preview.matches ? 'To also catch similar text, try:' : 'Nothing in the samples matches. Try:' }}
+        button.sug(v-for="sg in suggestions" :key="sg.label" type="button" @click="applySuggestion(sg)")
+          span.sl {{ sg.label }}
+          code(v-if="sg.recipe") {{ sg.hint }}
+          span.muted.small(v-else) {{ sg.hint }}
     .foot
       button.btn.danger(v-if="draft.id" type="button" @click="remove") Delete
       button.btn.secondary(type="button" @click="draft = null") Cancel
@@ -80,7 +91,8 @@
 import { ref, computed } from 'vue'
 import { useRules } from '@/stores/rules'
 import { useLibrary } from '@/stores/library'
-import { validate, previewSegments, PREVIEW_SAMPLE } from '@/services/textRules'
+import { validate, previewSegments, pickSample, suggestRules, markInvisible } from '@/services/textRules'
+import { useRoute } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import BackLink from '@/components/BackLink.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -102,12 +114,27 @@ function meta(r) {
 
 const draft = ref(null)
 const error = computed(() => (draft.value ? validate(draft.value) : ''))
-const preview = computed(() => (draft.value ? previewSegments(PREVIEW_SAMPLE, draft.value) : { segs: [], matches: 0 }))
+const sample = computed(() => (draft.value && !error.value ? pickSample(draft.value) : { text: '', kind: 'main' }))
+const preview = computed(() => (draft.value ? previewSegments(sample.value.text || pickSample({}).text, draft.value) : { segs: [], matches: 0 }))
+const suggestions = computed(() => (draft.value && !error.value ? suggestRules(draft.value) : []))
+function applySuggestion(sg) {
+  const d = draft.value
+  // A ready-made rule replaces the typed one, and names it if it had no name yet.
+  if (sg.recipe && !d.label) d.label = sg.label
+  Object.assign(d, sg.patch)
+}
 
 function newRule() {
   draft.value = { label: '', scope: scope.value, novelId: novel.value?.id, action: 'hide', type: 'text', find: '', repl: '', caseSensitive: false, wholeWord: false, enabled: true, hits: 0 }
 }
 function edit(r) { draft.value = { ...r } }
+
+// Opened from a hidden character in the reader: start a rule that hides every one of them.
+const route = useRoute()
+if (route.query.find) {
+  newRule()
+  Object.assign(draft.value, { type: 'regex', find: String(route.query.find), label: route.query.name ? `Hide ${route.query.name}` : '' })
+}
 function save() {
   const d = draft.value
   if (!d.find || error.value) return
@@ -159,4 +186,11 @@ function remove() {
   .sample { font: 15px/1.6 @font-serif;
     .hidden { text-decoration: line-through; background: var(--danger-soft); color: var(--danger); border-radius: 3px; }
     .inserted { background: var(--ins-bg); color: var(--ins-fg); border-radius: 3px; } } }
+.inv { display: inline-block; font: 600 0.6em/1.5 ui-monospace, monospace; vertical-align: 0.2em; padding: 0 3px; margin: 0 1px;
+  border-radius: 4px; background: var(--chip); color: var(--accent); &::before { content: attr(data-label); } }
+.suggest { display: flex; flex-direction: column; gap: 6px;
+  .ph { font-size: 13px; font-weight: 600; }
+  .sug { .reset-button(); text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--chip); display: flex; flex-direction: column; gap: 4px;
+    .sl { font-size: 14px; font-weight: 600; color: var(--accent); }
+    code { font-size: 12px; color: var(--muted); word-break: break-all; } } }
 </style>

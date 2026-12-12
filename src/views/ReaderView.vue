@@ -26,7 +26,13 @@
         .pages(v-if="ch.images")
           img(v-for="(src, ii) in ch.images" :key="ii" :src="src" :alt="`Page ${ii + 1}`" loading="lazy" decoding="async" referrerpolicy="no-referrer" @load="pageLoaded" @error="pageFailed")
         p(v-else v-for="(para, pi) in ch.paras" :key="pi")
-          span(v-for="s in para" :key="s.id" :data-s="s.id" :class="{ hl: hlSet.has(s.id), tap: sheet === 'tts' }") {{ s.text + ' ' }}
+          span(v-for="s in para" :key="s.id" :data-s="s.id" :class="{ hl: hlSet.has(s.id), tap: sheet === 'tts' }")
+            template(v-if="rs.showInvisible")
+              template(v-for="(sg, k) in markInvisible(s.text)" :key="k")
+                span.inv(v-if="sg.mark" :data-label="sg.mark.label" :data-esc="sg.mark.escape" :title="sg.mark.code + ' — tap to hide or replace'") {{ sg.text }}
+                template(v-else) {{ sg.text }}
+              | {{ ' ' }}
+            template(v-else) {{ s.text + ' ' }}
         .ch-end End of chapter {{ ch.num }}
       .loader(v-if="loadingNext" role="status")
         .spinner
@@ -88,11 +94,16 @@
       button(v-for="t in ['light', 'sepia', 'dark']" :key="t" type="button" :class="'th-' + t" :aria-pressed="String(rs.theme === t)" @click="rs.theme = t") {{ t[0].toUpperCase() + t.slice(1) }}
     .rules-row(v-if="!isComic")
       .txt
+        .l Show hidden characters
+        .h Marks invisible and unusual spaces. Tap one to make a rule for it.
+      button.switch(type="button" role="switch" :aria-checked="String(!!rs.showInvisible)" aria-label="Show hidden characters" @click="rs.showInvisible = !rs.showInvisible")
+        span
+    .rules-row(v-if="!isComic")
+      .txt
         .l Hide & replace text
         .h {{ rulesOn ? activeRules + ' rules on' : 'Off' }} · #[router-link(:to="`/novel/${novelId}/rules`") Edit rules]
       button.switch(type="button" role="switch" :aria-checked="String(rulesOn)" aria-label="Apply hide & replace rules" @click="toggleRules")
         span
-    button.link-btn(v-if="!isComic" type="button" @click="resetText") Reset to default
 
   //- ---------- Read aloud sheet ----------
   //- Collapsed: one row with the title and prev / play / next. Expanded adds speed and voice.
@@ -138,13 +149,14 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useLibrary } from '@/stores/library'
-import { useSettings, READER_FONTS, HIGHLIGHTS, DEFAULT_SETTINGS } from '@/stores/settings'
+import { useSettings, READER_FONTS, HIGHLIGHTS } from '@/stores/settings'
 import { useRules } from '@/stores/rules'
 import { useHistory } from '@/stores/history'
 import { useConnectivity } from '@/stores/connectivity'
 import { useReading } from '@/stores/reading'
 import { OfflineError } from '@/services/scraper'
 import { ttsSupported, openTtsInstall } from '@/services/tts'
+import { markInvisible } from '@/services/textRules'
 import AppIcon from '@/components/AppIcon.vue'
 import BackLink from '@/components/BackLink.vue'
 import { addBackHandler } from '@/services/backNav'
@@ -194,12 +206,11 @@ const contentStyle = computed(() => ({
   fontSize: rs.fontSize + 'px',
   lineHeight: rs.lineHeight,
   textAlign: rs.align,
-  padding: `8px ${(isComic.value ? 0 : { narrow: 16, normal: 24, wide: 40 }[rs.margin])}px ${sheet.value === 'tts' ? ttsSheetH.value + 24 : 80}px`
+  padding: `8px ${(isComic.value ? 0 : { narrow: 8, normal: 12, wide: 20 }[rs.margin])}px ${sheet.value === 'tts' ? ttsSheetH.value + 24 : 80}px`
 }))
 // Pages load lazily and change the chapter's height: re-measure progress as they arrive.
 function pageLoaded(e) { e.target.classList.add('ok'); onScroll() }
 function pageFailed(e) { e.target.classList.add('failed') }
-function resetText() { Object.assign(rs, { ...DEFAULT_SETTINGS.reader, theme: rs.theme }) }
 
 // ---------- chapters ----------
 const startError = ref('')
@@ -369,6 +380,12 @@ function onTextClick(e) {
     lastTop = scroller.value?.scrollTop || 0
     return
   }
+  const inv = e.target.closest?.('.inv')
+  if (inv && window.getSelection()?.isCollapsed) {
+    // A marked hidden character: open a new rule for it.
+    router.push({ path: `/novel/${props.novelId}/rules`, query: { find: inv.dataset.esc, name: inv.dataset.label } })
+    return
+  }
   if (sheet.value !== 'tts') return
   if (!window.getSelection()?.isCollapsed) return // finishing a text selection, not a tap
   const s = e.target.closest?.('[data-s]')
@@ -490,6 +507,10 @@ p { margin: 0 0 1em; }
     &.failed { min-height: 120px; } } }
 // Comics: pages fill the reader's width (no text-column limit, no padding).
 .comic { .content { max-width: none; } .ch-label, h2, .ch-end { margin-left: 12px; margin-right: 12px; } }
+// Hidden characters: the label is generated content, so copying text still copies the real one.
+span.inv { display: inline-block; font: 600 0.55em/1.5 ui-monospace, monospace; vertical-align: 0.25em; padding: 0 3px; margin: 0 1px;
+  border-radius: 4px; background: var(--r-chip); color: var(--r-accent); cursor: pointer;
+  &::before { content: attr(data-label); } }
 span.hl { background: var(--r-hl); border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 span.tap { cursor: pointer; }
 .ch-end { margin: 32px 0 8px; padding: 12px 0; border-top: 1px solid var(--r-line); border-bottom: 1px solid var(--r-line);
