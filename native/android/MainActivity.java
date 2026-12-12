@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WebFetchPlugin.class);
         registerPlugin(CallWatchPlugin.class);
+        registerPlugin(TtsEnginePlugin.class);
         super.onCreate(savedInstanceState);
         // Read aloud runs from the web app: each finished part tells the page to speak the next.
         // By default Android lowers the WebView renderer's priority once the app is out of sight,

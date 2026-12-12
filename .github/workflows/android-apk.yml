@@ -88,8 +88,8 @@ jobs:
         run: npx cap add android
 
       # The app's own native code (native/android/): the WebFetch plugin loads sites behind a
-      # Cloudflare check in a hidden WebView (see src/services/webFetch.js), and MainActivity
-      # registers it.
+      # Cloudflare check in a hidden WebView (see src/services/webFetch.js), TtsEngine reconnects
+      # read aloud to a speech engine Android stopped, and MainActivity registers them.
       - name: Add the app's native plugins
         run: |
           dir=android/app/src/main/java/app/chapterly/reader

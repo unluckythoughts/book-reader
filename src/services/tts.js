@@ -118,6 +118,18 @@ export async function listVoices() {
   return [...list].sort((a, b) => a.lang.localeCompare(b.lang) || Number(a.online) - Number(b.online) || a.name.localeCompare(b.name))
 }
 
+// What the TextToSpeech plugin says once its engine connection is gone.
+const ENGINE_LOST = /language is not supported|not yet initialized/i
+let restarting = null
+
+/** Reconnect the native plugin to the speech engine; chunks failing together share one restart. */
+function restartEngine() {
+  const cap = window.Capacitor
+  if (!cap?.isPluginAvailable?.('TtsEngine')) return Promise.reject(new Error('This language is not supported.'))
+  restarting ||= cap.nativePromise('TtsEngine', 'restart', {}).finally(() => { setTimeout(() => { restarting = null }, 2000) })
+  return restarting
+}
+
 // Rejecters of every utterance still queued or speaking; cancelSpeech() rejects them all.
 const pending = new Set()
 // The simulated engine (no TTS at all) plays queued chunks one after another from here.
@@ -149,7 +161,11 @@ export function speak(text, { rate = 1, pitch = 1, voiceURI = null, queue = fals
             const i = nativeVoices.findIndex((v) => v.voiceURI === voiceURI)
             if (i >= 0) { opts.voice = i; opts.lang = nativeVoices[i].lang || opts.lang }
           }
-          return call('speak', opts)
+          return call('speak', opts).catch((e) => {
+            // The engine's connection died (Android stopped its process): reconnect once, retry.
+            if (!ENGINE_LOST.test(e?.message || '') || !pending.has(cancel)) throw e
+            return restartEngine().then(() => pending.has(cancel) && call('speak', opts))
+          })
         })
         .then(() => resolve(), reject)
       return
