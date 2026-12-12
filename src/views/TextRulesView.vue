@@ -44,7 +44,7 @@
         SegmentedControl(v-model="draft.type" :options="[{ value: 'text', label: 'Plain text' }, { value: 'regex', label: 'Regex' }]" label="Match")
       .field
         label(for="rule-find") {{ draft.type === 'regex' ? 'Regular expression' : 'Find text' }}
-        input#rule-find.mono(v-model="draft.find" type="text" spellcheck="false" autocomplete="off" :class="{ bad: error }" :placeholder="draft.type === 'regex' ? 'e.g. Read more at \\\\S+' : 'e.g. Translator’s note'")
+        input#rule-find.mono(v-model="draft.find" type="text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" :class="{ bad: error }" :placeholder="draft.type === 'regex' ? 'e.g. Read more at \\\\S+' : 'e.g. Translator’s note'")
         .err(v-if="error" role="alert") {{ error }}
         .checks
           label
@@ -58,7 +58,7 @@
         SegmentedControl(v-model="draft.action" :options="[{ value: 'hide', label: 'Hide it' }, { value: 'replace', label: 'Replace it' }]" label="Then")
       .field(v-if="draft.action === 'replace'")
         label(for="rule-repl") Replace with
-        input#rule-repl.mono(v-model="draft.repl" type="text" spellcheck="false" autocomplete="off")
+        input#rule-repl.mono(v-model="draft.repl" type="text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off")
         .muted.small(v-if="draft.type === 'regex'") Use $1, $2… to insert captured groups.
       .seg-row(v-if="novel")
         span.lbl Applies to

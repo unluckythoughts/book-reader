@@ -1,8 +1,32 @@
 // Hide & replace rules — applied to chapter text at display / read-aloud time.
 
+// Quote variants: books mix straight and curly quotes, and phone keyboards swap them as you type,
+// so any quote in a pattern matches all of its variants.
+const QUOTE_SETS = ['"“”„‟″«»', '\'‘’‚‛′`']
+const QUOTE_OF = {}
+for (const set of QUOTE_SETS) for (const c of set) QUOTE_OF[c] = set.replace(/[\]\\^-]/g, '\\$&')
+
+function widenQuotes(src) {
+  let out = ''
+  let inClass = false
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]
+    // Ellipsis: "..." and "…" match each other (keyboards and books swap them too).
+    if (!inClass && src.startsWith('\\.\\.\\.', i)) { out += '(?:\\.\\.\\.|…)'; i += 5; continue }
+    if (!inClass && src.startsWith('\\.{3}', i)) { out += '(?:\\.{3}|…)'; i += 4; continue }
+    if (!inClass && c === '…') { out += '(?:…|\\.\\.\\.)'; continue }
+    if (inClass && (c === '.' || src.startsWith('\\.', i))) { out += c === '.' ? '.…' : '\\.…'; i += c === '.' ? 0 : 1; continue }
+    if (c === '\\') { out += c + (src[i + 1] ?? ''); i++; continue }
+    if (inClass ? c === ']' : c === '[') inClass = !inClass
+    const set = QUOTE_OF[c]
+    out += set ? (inClass ? set : '[' + set + ']') : c
+  }
+  return out
+}
+
 export function makeRegex(rule) {
   if (!rule.find) return null
-  let src = rule.type === 'regex' ? rule.find : rule.find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  let src = widenQuotes(rule.type === 'regex' ? rule.find : rule.find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   if (rule.wholeWord) src = '\\b(?:' + src + ')\\b'
   return new RegExp(src, 'g' + (rule.caseSensitive ? '' : 'i'))
 }
